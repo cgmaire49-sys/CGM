@@ -1,0 +1,315 @@
+:root {
+  --bg: #0f172a;
+  --card: #1e293b;
+  --border: #334155;
+  --text: #f8fafc;
+  --muted: #94a3b8;
+  --accent: #38bdf8;
+  --accent-hover: #0284c7;
+  --success: #22c55e;
+  --warn: #f59e0b;
+}
+ 
+* {
+  box-sizing: border-box;
+  font-family: system-ui, -apple-system, sans-serif;
+}
+ 
+html,
+body {
+  width: 100%;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+ 
+body {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 20px clamp(12px, 2.5vw, 32px);
+}
+ 
+.container {
+  width: 100%;
+  max-width: 100%;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: clamp(16px, 2.2vw, 28px);
+  box-shadow: 0 20px 35px rgba(0, 0, 0, 0.35);
+}
+ 
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+ 
+h1 {
+  margin: 0 0 6px;
+  font-size: clamp(1.2rem, 1.8vw, 1.65rem);
+}
+ 
+p.sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: clamp(0.85rem, 1.05vw, 0.98rem);
+}
+ 
+.nav-link {
+  display: inline-block;
+  text-decoration: none;
+  background: #0f172a;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  padding: 9px 14px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+ 
+.nav-link:hover {
+  background: var(--accent);
+  color: #082f49;
+}
+ 
+.controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+  background: rgba(15, 23, 42, 0.55);
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+ 
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+ 
+select,
+input {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 9px 11px;
+  border-radius: 8px;
+  font-size: 0.92rem;
+}
+ 
+.dropzone {
+  width: 100%;
+  border: 2px dashed var(--accent);
+  border-radius: 12px;
+  padding: clamp(24px, 4vh, 42px) 20px;
+  text-align: center;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s;
+  background: rgba(56, 189, 248, 0.05);
+  margin-bottom: 18px;
+}
+ 
+.dropzone.dragover {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: var(--success);
+}
+ 
+.dropzone strong {
+  color: var(--accent);
+  display: block;
+  font-size: clamp(1rem, 1.25vw, 1.15rem);
+  margin-bottom: 4px;
+}
+ 
+.dropzone span {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+ 
+.actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+ 
+button,
+button.primary {
+  background: var(--accent);
+  color: #082f49;
+  border: none;
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-weight: 700;
+  cursor: pointer;
+  font-size: 0.92rem;
+}
+ 
+button:hover,
+button.primary:hover {
+  background: var(--accent-hover);
+  color: #fff;
+}
+ 
+button.success {
+  background: var(--success);
+  color: #052e16;
+}
+ 
+button.success:hover {
+  filter: brightness(0.92);
+  color: #052e16;
+}
+ 
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+ 
+.status {
+  margin-top: 18px;
+  display: none;
+  gap: 14px;
+  flex-direction: column;
+}
+ 
+.summary,
+.box {
+  width: 100%;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+ 
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: rgba(34, 197, 94, 0.1);
+  border-color: rgba(34, 197, 94, 0.35);
+  margin-bottom: 0;
+}
+ 
+.summary-info {
+  font-size: 0.92rem;
+}
+ 
+.summary-info span {
+  color: var(--success);
+  font-weight: 700;
+}
+ 
+.box.ok {
+  border-color: rgba(34, 197, 94, 0.45);
+  background: rgba(34, 197, 94, 0.1);
+}
+ 
+.box.alert {
+  border-color: rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.1);
+}
+ 
+.table-scroll {
+  width: 100%;
+  max-height: 45vh;
+  overflow: auto;
+}
+ 
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+ 
+th,
+td {
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+  text-align: left;
+}
+ 
+th {
+  background: rgba(15, 23, 42, 0.92);
+  color: var(--muted);
+  position: sticky;
+  top: 0;
+}
+ 
+.bad {
+  color: #fca5a5;
+  text-decoration: line-through;
+}
+ 
+.good {
+  color: #86efac;
+  font-weight: 600;
+}
+ 
+.ok-text {
+  color: #86efac;
+  font-weight: 700;
+}
+ 
+.warn-text {
+  color: #fcd34d;
+  font-weight: 700;
+}
+
+/* Espaciado compartido con el sidebar; conservado sin solapar reglas de MAÑANA. */
+body.sidebar-layout { padding:20px clamp(12px,2.5vw,32px) 20px calc(var(--sidebar-width,248px) + clamp(12px,2.5vw,32px)) !important; }
+body.sidebar-collapsed.sidebar-layout { padding-left:calc(var(--sidebar-collapsed,76px) + clamp(12px,2.5vw,32px)) !important; }
+@media (max-width:760px) {
+    body.sidebar-layout,
+    body.sidebar-collapsed.sidebar-layout { padding:64px 12px 20px !important; }
+}
+
+/* Mantiene idéntico el control de colapso del sidebar en todas las vistas CSV. */
+body .shared-sidebar .shared-sidebar__toggle,
+body .shared-sidebar .shared-sidebar__toggle span {
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 1px solid #334155 !important;
+  border-radius: 8px !important;
+  box-sizing: border-box !important;
+  background: #1e293b !important;
+  color: #e2e8f0 !important;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif !important;
+  font-size: 44px !important;
+  font-weight: 600 !important;
+  line-height: 34px !important;
+}
+
+body .shared-sidebar .shared-sidebar__toggle {
+  display: grid !important;
+  place-items: center !important;
+  flex: 0 0 34px !important;
+}
+
+body .shared-sidebar .shared-sidebar__toggle span {
+  display: grid !important;
+  place-items: center !important;
+  border: 0 !important;
+  background: transparent !important;
+}

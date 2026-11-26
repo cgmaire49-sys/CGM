@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Centro de Herramientas CGM</title>
+    <link rel="stylesheet" href="./css/sidebar.css">
+    <style>
+        :root {
+            --primary: #0284c7;
+            --primary-dark: #0369a1;
+            --ink: #0f172a;
+            --muted: #64748b;
+            --cyan: #22d3ee;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            overflow-x: hidden;
+            font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+            color: var(--ink);
+            background:
+                radial-gradient(circle at 78% 15%, rgba(14, 165, 233, 0.20), transparent 28%),
+                radial-gradient(circle at 12% 85%, rgba(34, 211, 238, 0.14), transparent 24%),
+                linear-gradient(135deg, #f8fbff 0%, #edf5fb 100%);
+        }
+
+        body::before,
+        body::after {
+            content: "";
+            position: fixed;
+            z-index: -1;
+            border-radius: 999px;
+            filter: blur(2px);
+            pointer-events: none;
+        }
+
+        body::before {
+            width: 340px;
+            height: 340px;
+            right: -150px;
+            bottom: -170px;
+            background: linear-gradient(135deg, rgba(56, 189, 248, 0.25), rgba(14, 165, 233, 0.04));
+        }
+
+        body::after {
+            width: 220px;
+            height: 220px;
+            right: 12%;
+            top: -120px;
+            border: 1px solid rgba(56, 189, 248, 0.24);
+            box-shadow: 0 0 70px rgba(56, 189, 248, 0.12);
+        }
+
+        .home {
+            width: min(1180px, calc(100% - 64px));
+            min-height: calc(100vh - 64px);
+            margin: 32px auto;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .hero {
+            position: relative;
+            overflow: hidden;
+            margin-bottom: 24px;
+            padding: 38px 42px;
+            border: 1px solid rgba(186, 230, 253, 0.9);
+            border-radius: 24px;
+            background:
+                linear-gradient(120deg, rgba(255, 255, 255, 0.96), rgba(240, 249, 255, 0.88));
+            box-shadow: 0 24px 60px rgba(14, 116, 144, 0.10);
+        }
+
+        .hero::after {
+            content: "";
+            position: absolute;
+            width: 260px;
+            height: 260px;
+            right: -70px;
+            top: -130px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(56, 189, 248, 0.25), transparent 68%);
+        }
+
+        .eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 12px;
+            padding: 7px 12px;
+            border: 1px solid #bae6fd;
+            border-radius: 999px;
+            background: rgba(224, 242, 254, 0.72);
+            color: #0369a1;
+            font-size: 0.78rem;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+
+        .eyebrow::before {
+            content: "";
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #22c55e;
+            box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.12);
+        }
+
+        .hero h1 {
+            position: relative;
+            z-index: 1;
+            max-width: 760px;
+            margin: 0 0 10px;
+            font-size: clamp(2.2rem, 5vw, 4.2rem);
+            line-height: 0.98;
+            letter-spacing: -0.055em;
+        }
+
+        .hero h1 span {
+            background: linear-gradient(90deg, #0284c7, #0891b2);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .home-subtitle {
+            position: relative;
+            z-index: 1;
+            max-width: 650px;
+            margin: 0;
+            color: var(--muted);
+            font-size: clamp(1rem, 1.8vw, 1.14rem);
+            line-height: 1.7;
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 18px;
+        }
+
+        .card {
+            position: relative;
+            min-height: 220px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            padding: 26px;
+            border: 1px solid #dbe7f1;
+            border-radius: 20px;
+            background: rgba(255, 255, 255, 0.92);
+            color: inherit;
+            text-decoration: none;
+            box-shadow: 0 14px 38px rgba(15, 23, 42, 0.07);
+            transition: transform 0.24s cubic-bezier(.22, 1, .36, 1),
+                        border-color 0.24s ease,
+                        box-shadow 0.24s ease;
+        }
+
+        .card::before {
+            content: "";
+            position: absolute;
+            inset: 0 0 auto;
+            height: 4px;
+            background: linear-gradient(90deg, #38bdf8, #0ea5e9);
+            transform: scaleX(0);
+            transform-origin: left;
+            transition: transform 0.24s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-8px);
+            border-color: #7dd3fc;
+            box-shadow: 0 24px 48px rgba(2, 132, 199, 0.15);
+        }
+
+        .card:hover::before { transform: scaleX(1); }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+
+        .card-icon {
+            width: 54px;
+            height: 54px;
+            display: grid;
+            place-items: center;
+            border: 1px solid #bae6fd;
+            border-radius: 16px;
+            background: linear-gradient(145deg, #e0f2fe, #f0f9ff);
+            color: #0369a1;
+            font-size: 1.55rem;
+            font-weight: 900;
+            box-shadow: 0 10px 24px rgba(14, 165, 233, 0.12);
+        }
+
+        .card-arrow {
+            width: 36px;
+            height: 36px;
+            display: grid;
+            place-items: center;
+            border-radius: 50%;
+            background: #f1f5f9;
+            color: #64748b;
+            font-size: 1.1rem;
+            transition: 0.22s ease;
+        }
+
+        .card:hover .card-arrow {
+            transform: translateX(4px);
+            background: #0284c7;
+            color: #fff;
+        }
+
+        .card h2 {
+            margin: 0 0 8px;
+            font-size: 1.26rem;
+            letter-spacing: -0.02em;
+        }
+
+        .card p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 0.94rem;
+            line-height: 1.62;
+        }
+
+        @media (max-width: 980px) {
+            .cards { grid-template-columns: 1fr; }
+            .card { min-height: 180px; }
+        }
+
+        @media (max-width: 760px) {
+            .home {
+                width: calc(100% - 24px);
+                min-height: auto;
+                margin: 76px auto 24px;
+            }
+
+            .hero { padding: 28px 22px; border-radius: 18px; }
+            .cards { gap: 12px; }
+            .card { min-height: 168px; padding: 22px; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .card { transition: none; }
+        }
+    </style>
+</head>
+<body>
+    <main class="home">
+        <section class="hero">
+            <div class="eyebrow">Panel operativo</div>
+            <h1>Centro de <span>herramientas CGM</span></h1>
+           
+        </section>
+
+        <section class="cards" aria-label="Herramientas disponibles">
+            <a class="card" href="./pages/reporte_mañana.html">
+                <div class="card-header">
+                    <span class="card-icon">▥</span>
+                    <span class="card-arrow" aria-hidden="true">→</span>
+                </div>
+                <h2>Reporte diario</h2>
+                <p>Procesa datos, calcula desfases y prepara registros para reportar.</p>
+            </a>
+
+            <a class="card" href="./pages/limpiador_csv.html">
+                <div class="card-header">
+                    <span class="card-icon">⇄</span>
+                    <span class="card-arrow" aria-hidden="true">→</span>
+                </div>
+                <h2>Corrector CSV</h2>
+                <p>Normaliza separadores decimales y limpia tus archivos CSV fácilmente.</p>
+            </a>
+
+            <a class="card" href="./pages/intervalos.html">
+                <div class="card-header">
+                    <span class="card-icon">◷</span>
+                    <span class="card-arrow" aria-hidden="true">→</span>
+                </div>
+                <h2>Intervalos CSV</h2>
+                <p>Detecta intervalos incompletos y genera las filas faltantes.</p>
+            </a>
+        </section>
+    </main>
+    <script src="./js/sidebar.js"></script>
+</body>
+</html>
