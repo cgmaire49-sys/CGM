@@ -1,266 +1,393 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Corrector de Lecturas CSV</title>
-  <link rel="stylesheet" href="../css/sidebar.css" />
-  <link rel="stylesheet" href="../css/limpiar.css" />
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Corrector de Lecturas CSV</title>
+<link rel="stylesheet" href="../css/sidebar.css" />
+<link rel="stylesheet" href="../css/Limpiar.css" />
 </head>
 <body>
-  <div class="container">
-    <div class="topbar">
-      <div>
-        <h1>Corrector de Lecturas CSV</h1>
-        <p class="sub">Arrastra el CSV y elige si quieres todo con punto (<code>.</code>) o coma (<code>,</code>) decimal.</p>
-      </div>
-      <a class="nav-link" href="intervalos.html">Ir a Revisar Intervalos →</a>
+<div class="container">
+  <div class="topbar">
+    <div>
+      <h1>Corrector de Lecturas CSV</h1>
+      <p class="sub">Arrastra el CSV y elige si quieres todo con punto (<code>.</code>) o coma (<code>,</code>) decimal, eliminando separadores de miles o dobles puntos/comas.</p>
     </div>
- 
-    <div class="controls">
-      <label>
-        Formato decimal para todo el archivo
-        <select id="decimalOut">
-          <option value="." selected>Todo con punto (1000.177)</option>
-          <option value=",">Todo con coma (1000,177)</option>
-        </select>
-      </label>
+    <a class="nav-link" href="intervalos.html">Ir a Revisar Intervalos →</a>
+  </div>
+
+  <div class="controls">
+    <label>
+      Formato decimal para todo el archivo
+      <select id="decimalOut">
+        <option value="." selected>Todo con punto (1000.177)</option>
+        <option value=",">Todo con coma (1000,177)</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="dropzone" id="dropzone">
+    <strong>Arrastra tu archivo .CSV aquí</strong>
+    <span id="fileNameLabel">o haz clic para seleccionarlo desde tu equipo</span>
+    <input type="file" id="fileInput" accept=".csv,.txt" hidden />
+  </div>
+
+  <div class="status" id="statusPanel">
+    <div class="summary">
+      <div class="summary-info" id="summaryText"></div>
+      <button class="success" id="downloadBtn">Descargar CSV corregido</button>
     </div>
- 
-    <div class="dropzone" id="dropzone">
-      <strong>Arrastra tu archivo .CSV aquí</strong>
-      <span id="fileNameLabel">o haz clic para seleccionarlo desde tu equipo</span>
-      <input type="file" id="fileInput" accept=".csv,.txt" hidden />
-    </div>
- 
-    <div class="status" id="statusPanel">
-      <div class="summary">
-        <div class="summary-info" id="summaryText"></div>
-        <button class="success" id="downloadBtn">Descargar CSV corregido</button>
-      </div>
- 
-      <div class="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>Fila</th>
-              <th>Columna</th>
-              <th>Valor original</th>
-              <th>Valor corregido</th>
-            </tr>
-          </thead>
-          <tbody id="previewBody"></tbody>
-        </table>
-      </div>
+
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Fila</th>
+            <th>Columna</th>
+            <th>Tipo corrección</th>
+            <th>Valor original</th>
+            <th>Valor corregido</th>
+          </tr>
+        </thead>
+        <tbody id="previewBody"></tbody>
+      </table>
     </div>
   </div>
- 
-  <script>
-        const dropzone = document.getElementById('dropzone');
-    const fileInput = document.getElementById('fileInput');
-    const fileNameLabel = document.getElementById('fileNameLabel');
-    const decimalSelect = document.getElementById('decimalOut');
-    const statusPanel = document.getElementById('statusPanel');
-    const summaryText = document.getElementById('summaryText');
-    const previewBody = document.getElementById('previewBody');
-    const downloadBtn = document.getElementById('downloadBtn');
- 
-    let ultimoArchivo = null;
-    let textoOriginal = '';
-    let contenidoCorregido = '';
-    let nombreArchivoSalida = 'archivo_limpio.csv';
- 
-    function indiceALetra(idx) {
-      let n = idx + 1;
-      let res = '';
-      while (n > 0) {
-        const rem = (n - 1) % 26;
-        res = String.fromCharCode(65 + rem) + res;
-        n = Math.floor((n - 1) / 26);
+</div>
+
+<script>
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+const fileNameLabel = document.getElementById('fileNameLabel');
+const decimalSelect = document.getElementById('decimalOut');
+const statusPanel = document.getElementById('statusPanel');
+const summaryText = document.getElementById('summaryText');
+const previewBody = document.getElementById('previewBody');
+const downloadBtn = document.getElementById('downloadBtn');
+
+let ultimoArchivo = null;
+let textoOriginal = '';
+let contenidoCorregido = '';
+let nombreArchivoSalida = 'archivo_limpio.csv';
+
+function escaparHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function indiceALetra(idx) {
+  let n = idx + 1;
+  let res = '';
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    res = String.fromCharCode(65 + rem) + res;
+    n = Math.floor((n - 1) / 26);
+  }
+  return res;
+}
+
+function detectarSeparador(primeraLinea) {
+  const cantPuntoComa = (primeraLinea.match(/;/g) || []).length;
+  const cantComa = (primeraLinea.match(/,/g) || []).length;
+  return cantPuntoComa >= cantComa ? ';' : ',';
+}
+
+function dividirFilaCsv(linea, sep) {
+  const cols = [];
+  let actual = '';
+  let enComillas = false;
+
+  for (let i = 0; i < linea.length; i++) {
+    const ch = linea[i];
+    if (ch === '"') {
+      if (enComillas && linea[i + 1] === '"') {
+        actual += '"';
+        i++;
+      } else {
+        enComillas = !enComillas;
       }
-      return res;
+    } else if (ch === sep && !enComillas) {
+      cols.push(actual);
+      actual = '';
+    } else {
+      actual += ch;
     }
- 
-    function detectarSeparador(primeraLinea) {
-      const cantPuntoComa = (primeraLinea.match(/;/g) || []).length;
-      const cantComa = (primeraLinea.match(/,/g) || []).length;
-      return cantPuntoComa >= cantComa ? ';' : ',';
+  }
+  cols.push(actual);
+  return cols;
+}
+
+function unirFilaCsv(cols, sep, decimalOut) {
+  return cols.map(col => {
+    const str = String(col ?? '');
+    if (str.includes('"') || str.includes('\n') || str.includes('\r') || (sep === ',' && decimalOut === ',' && str.includes(','))) {
+      return `"${str.replace(/"/g, '""')}"`;
     }
- 
-    function detectarColumnasLecturas(filasCols) {
-      const conteo = {};
-      let maxCols = 0;
- 
-      for (let i = 0; i < Math.min(filasCols.length, 300); i++) {
-        const cols = filasCols[i];
-        if (!cols || cols.length < 2) continue;
-        if (cols.length > maxCols) maxCols = cols.length;
- 
-        for (let c = 5; c < cols.length; c++) {
-          const val = (cols[c] || '').trim();
-          if (!val) continue;
-          const tokens = val.split(/\s+/);
-          const pareceNumero = tokens.some(t => /^\d[\d.,]*$/.test(t));
-          if (pareceNumero) {
-            conteo[c] = (conteo[c] || 0) + 1;
+    return str;
+  }).join(sep);
+}
+
+/**
+ * Detecta si un token es un número válido o malformado (sin tocar fechas tipo 25/11/2026 ni horas 08:30:00).
+ */
+function esTokenNumerico(t) {
+  if (!t || /[/:a-zA-Z]/.test(t)) return false;
+  return /^[+-]?\d+(?:[.,]\d+)+$/.test(t) || /^[+-]?\d+$/.test(t);
+}
+
+function detectarColumnasLecturas(filasCols) {
+  const conteo = {};
+  let maxCols = 0;
+
+  for (let i = 0; i < Math.min(filasCols.length, 400); i++) {
+    const cols = filasCols[i];
+    if (!cols || cols.length < 2) continue;
+    if (cols.length > maxCols) maxCols = cols.length;
+
+    for (let c = 1; c < cols.length; c++) {
+      const val = (cols[c] || '').trim();
+      if (!val || /[/:]/.test(val)) continue;
+      const tokens = val.split(/\s+/);
+      const pareceLectura = tokens.some(t => /^[+-]?\d+(?:[.,]\d+)+$/.test(t));
+      if (pareceLectura) {
+        conteo[c] = (conteo[c] || 0) + 1;
+      }
+    }
+  }
+
+  const detectadas = Object.keys(conteo)
+    .map(Number)
+    .filter(c => c >= 2)
+    .sort((a, b) => a - b);
+
+  if (detectadas.length > 0) return detectadas;
+
+  const fallback = [];
+  for (let c = 5; c < maxCols; c++) fallback.push(c);
+  return fallback;
+}
+
+/**
+ * Normaliza CUALQUIER número con miles o dobles puntos/comas:
+ * - "1.000.177"  -> "1000.177" o "1000,177"
+ * - "1,000,177"  -> "1000.177" o "1000,177"
+ * - "1.000,177"  -> "1000.177" o "1000,177"
+ * - "1,000.177"  -> "1000.177" o "1000,177"
+ * - "4.000.122"  -> "4000.122" o "4000,122"
+ * - "999,53"     -> "999.53"   o "999,53"
+ * - "1000"       -> "1000" (entero sin decimales se conserva entero)
+ */
+function normalizarTokenDecimal(token, decimalOut) {
+  const t = token.trim();
+  if (!t || !esTokenNumerico(t)) return { valor: token, critico: false };
+
+  const matchSigno = t.match(/^([+-])?(.*)$/);
+  const signo = matchSigno[1] || '';
+  const cuerpo = matchSigno[2];
+
+  // Entero puro (ej. "1000" o "0")
+  if (/^\d+$/.test(cuerpo)) {
+    return { valor: signo + cuerpo, critico: false };
+  }
+
+  // Separa por todos los puntos o comas: el ÚLTIMO bloque siempre es la parte decimal,
+  // y todos los bloques anteriores se unen sin separador de miles.
+  const partes = cuerpo.split(/[.,]/);
+  if (partes.length < 2 || partes.some(p => p === '')) {
+    return { valor: token, critico: false };
+  }
+
+  const esMalformadoOMiles = partes.length > 2;
+  const decimal = partes.pop();
+  const enteraRaw = partes.join('');
+  // Quita ceros a la izquierda innecesarios manteniendo al menos un dígito (ej. "00" -> "0")
+  const entera = enteraRaw.replace(/^0+(?=\d)/, '');
+
+  const resultado = `${signo}${entera}${decimalOut}${decimal}`;
+  return { valor: resultado, critico: esMalformadoOMiles };
+}
+
+function limpiarCeldaTodoDecimal(valor, decimalOut) {
+  if (!valor || !valor.trim()) {
+    return { texto: valor, tuvoCritico: false };
+  }
+
+  let tuvoCritico = false;
+  const texto = valor
+    .split(/(\s+)/)
+    .map(parte => {
+      if (/^\s+$/.test(parte)) return parte;
+      const res = normalizarTokenDecimal(parte, decimalOut);
+      if (res.critico) tuvoCritico = true;
+      return res.valor;
+    })
+    .join('');
+
+  return { texto, tuvoCritico };
+}
+
+/**
+ * Auditoría final: verifica que NO quede ningún número con más de un punto/coma en las columnas de lectura.
+ */
+function auditarNumerosMalformados(filasCols, indicesLecturas) {
+  let residuales = 0;
+  for (let r = 0; r < filasCols.length; r++) {
+    const cols = filasCols[r];
+    for (const c of indicesLecturas) {
+      if (c >= cols.length) continue;
+      const tokens = String(cols[c] || '').trim().split(/\s+/);
+      for (const tok of tokens) {
+        if (/[/:]/.test(tok)) continue;
+        const cantSep = (tok.match(/[.,]/g) || []).length;
+        if (/^[+-]?\d/.test(tok) && cantSep > 1) {
+          residuales++;
+        }
+      }
+    }
+  }
+  return residuales;
+}
+
+function procesarTexto() {
+  if (!textoOriginal) return;
+
+  const salto = textoOriginal.includes('\r\n') ? '\r\n' : '\n';
+  const lineas = textoOriginal.split(/\r?\n/);
+  if (!lineas.length) return;
+
+  const sep = detectarSeparador(lineas[0]);
+  const decimalOut = decimalSelect.value;
+  const filasCols = lineas.map(l => (l.trim() ? dividirFilaCsv(l, sep) : []));
+  const indicesLecturas = detectarColumnasLecturas(filasCols);
+
+  let filasModificadas = 0;
+  let celdasModificadas = 0;
+  let casosCriticosCorregidos = 0;
+
+  const ejemplosCriticos = [];
+  const ejemplosNormales = [];
+
+  const nuevasLineas = filasCols.map((cols, numFila) => {
+    if (!cols.length) return lineas[numFila];
+    let filaCambio = false;
+
+    indicesLecturas.forEach((colIdx) => {
+      if (colIdx < cols.length) {
+        const original = cols[colIdx];
+        const { texto: corregido, tuvoCritico } = limpiarCeldaTodoDecimal(original, decimalOut);
+
+        if (original !== corregido) {
+          cols[colIdx] = corregido;
+          filaCambio = true;
+          celdasModificadas++;
+          if (tuvoCritico) casosCriticosCorregidos++;
+
+          const item = {
+            fila: numFila + 1,
+            col: indiceALetra(colIdx),
+            tipo: tuvoCritico ? 'Miles / doble separador corregido' : 'Separador decimal',
+            critico: tuvoCritico,
+            antes: original,
+            despues: corregido
+          };
+
+          if (tuvoCritico) {
+            if (ejemplosCriticos.length < 15) ejemplosCriticos.push(item);
+          } else if (ejemplosNormales.length < 15) {
+            ejemplosNormales.push(item);
           }
         }
       }
- 
-      const detectadas = Object.keys(conteo).map(Number).sort((a, b) => a - b);
-      if (detectadas.length > 0) return detectadas;
- 
-      const fallback = [];
-      for (let c = 5; c < maxCols; c++) fallback.push(c);
-      return fallback;
-    }
- 
-    function normalizarTokenDecimal(token, decimalOut) {
-      const t = token.trim();
-      if (!t) return token;
- 
-      // Caso 1: múltiples puntos (ej. 1.000.177 -> quita puntos de miles y deja decimalOut)
-      const puntos = (t.match(/\./g) || []).length;
-      if (puntos > 1 && /^\d+(\.\d+)+$/.test(t)) {
-        const partes = t.split('.');
-        const dec = partes.pop();
-        return partes.join('') + decimalOut + dec;
-      }
- 
-      // Caso 2: número con un separador decimal (punto o coma), ej. 999.53 o 999,53
-      if (/^\d+[.,]\d+$/.test(t)) {
-        const separadorActual = t.includes(',') ? ',' : '.';
-        if (separadorActual === decimalOut) {
-          return t;
-        }
-        return t.replace(separadorActual, decimalOut);
-      }
- 
-      return token;
-    }
- 
-    function limpiarCeldaTodoDecimal(valor, decimalOut) {
-      if (!valor || !valor.trim()) return valor;
-      return valor
-        .split(/\s+/)
-        .map(token => normalizarTokenDecimal(token, decimalOut))
-        .join(' ');
-    }
- 
-    function procesarTexto() {
-      if (!textoOriginal) return;
- 
-      const salto = textoOriginal.includes('\r\n') ? '\r\n' : '\n';
-      const lineas = textoOriginal.split(/\r?\n/);
-      if (!lineas.length) return;
- 
-      const sep = detectarSeparador(lineas[0]);
-      const decimalOut = decimalSelect.value;
-      const filasCols = lineas.map(l => (l.trim() ? l.split(sep) : []));
-      const indicesLecturas = detectarColumnasLecturas(filasCols);
- 
-      let filasModificadas = 0;
-      let celdasModificadas = 0;
-      const ejemplos = [];
- 
-      const nuevasLineas = filasCols.map((cols, numFila) => {
-        if (!cols.length) return lineas[numFila];
-        let filaCambio = false;
- 
-        indicesLecturas.forEach((colIdx) => {
-          if (colIdx < cols.length) {
-            const original = cols[colIdx];
-            const corregido = limpiarCeldaTodoDecimal(original, decimalOut);
-            if (original !== corregido) {
-              cols[colIdx] = corregido;
-              filaCambio = true;
-              celdasModificadas++;
-              if (ejemplos.length < 15) {
-                ejemplos.push({
-                  fila: numFila + 1,
-                  col: indiceALetra(colIdx),
-                  antes: original,
-                  despues: corregido
-                });
-              }
-            }
-          }
-        });
- 
-        if (filaCambio) filasModificadas++;
-        return cols.join(sep);
-      });
- 
-      contenidoCorregido = nuevasLineas.join(salto);
-      const baseName = (ultimoArchivo?.name || 'archivo').replace(/\.csv$/i, '');
-      const tagDecimal = decimalOut === ',' ? 'COMA' : 'PUNTO';
-      nombreArchivoSalida = `${baseName}_${tagDecimal}.csv`;
- 
-      const colsTexto = indicesLecturas.map(indiceALetra).join(', ') || 'ninguna';
- 
-      summaryText.innerHTML = `
-        Archivo: <strong>${ultimoArchivo?.name || 'CSV'}</strong> |
-        Columnas detectadas: <strong>${colsTexto}</strong><br>
-        Filas modificadas: <span>${filasModificadas}</span> |
-        Celdas ajustadas: <span>${celdasModificadas}</span>
-      `;
- 
-      previewBody.innerHTML = ejemplos.length
-        ? ejemplos.map(ej => `
-            <tr>
-              <td>${ej.fila}</td>
-              <td>${ej.col}</td>
-              <td class="bad">${ej.antes}</td>
-              <td class="good">${ej.despues}</td>
-            </tr>
-          `).join('')
-        : `<tr><td colspan="4" style="text-align:center;color:var(--muted);">No se encontraron valores para modificar con el formato seleccionado.</td></tr>`;
- 
-      statusPanel.style.display = 'flex';
-    }
- 
-    function cargarArchivo(file) {
-      ultimoArchivo = file;
-      fileNameLabel.textContent = `Archivo: ${file.name}`;
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        textoOriginal = e.target.result;
-        procesarTexto();
-      };
-      reader.readAsText(file, 'UTF-8');
-    }
- 
-    decimalSelect.addEventListener('change', () => {
-      if (textoOriginal) procesarTexto();
     });
- 
-    dropzone.addEventListener('click', () => fileInput.click());
-    fileInput.addEventListener('change', (e) => {
-      if (e.target.files[0]) cargarArchivo(e.target.files[0]);
-    });
- 
-    dropzone.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      dropzone.classList.add('dragover');
-    });
-    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
-    dropzone.addEventListener('drop', (e) => {
-      e.preventDefault();
-      dropzone.classList.remove('dragover');
-      if (e.dataTransfer.files[0]) cargarArchivo(e.dataTransfer.files[0]);
-    });
- 
-    downloadBtn.addEventListener('click', () => {
-      if (!contenidoCorregido) return;
-      const blob = new Blob(['\uFEFF' + contenidoCorregido], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = nombreArchivoSalida;
-      a.click();
-      URL.revokeObjectURL(url);
-    });
-  </script>
-  <script src="../js/sidebar.js"></script>
+
+    if (filaCambio) filasModificadas++;
+    return unirFilaCsv(cols, sep, decimalOut);
+  });
+
+  const residuales = auditarNumerosMalformados(filasCols, indicesLecturas);
+  contenidoCorregido = nuevasLineas.join(salto);
+
+  const baseName = (ultimoArchivo?.name || 'archivo').replace(/\.csv$/i, '');
+  const tagDecimal = decimalOut === ',' ? 'COMA' : 'PUNTO';
+  nombreArchivoSalida = `${baseName}_${tagDecimal}.csv`;
+
+  const colsTexto = indicesLecturas.map(indiceALetra).join(', ') || 'ninguna';
+  const badgeVerificacion = residuales === 0
+    ? `<span style="color:#4ade80;font-weight:700;">✔ 0 valores con doble punto/coma</span>`
+    : `<span style="color:#f87171;font-weight:700;">⚠ ${residuales} valores por revisar</span>`;
+
+  summaryText.innerHTML =
+    `Archivo: <strong>${escaparHtml(ultimoArchivo?.name || 'CSV')}</strong> | ` +
+    `Columnas: <strong>${escaparHtml(colsTexto)}</strong><br>` +
+    `Filas modificadas: <span>${filasModificadas}</span> | ` +
+    `Celdas ajustadas: <span>${celdasModificadas}</span> | ` +
+    `Miles/doble separador corregidos: <span>${casosCriticosCorregidos}</span> | ` +
+    badgeVerificacion;
+
+  // Prioriza mostrar primero los casos críticos (1.000.177 -> 1000,177) y completa hasta 20 ejemplos
+  const ejemplosMostrar = [...ejemplosCriticos, ...ejemplosNormales].slice(0, 20);
+
+  previewBody.innerHTML = ejemplosMostrar.length
+    ? ejemplosMostrar.map(ej => `
+        <tr>
+          <td>${ej.fila}</td>
+          <td>${escaparHtml(ej.col)}</td>
+          <td>${escaparHtml(ej.tipo)}</td>
+          <td class="bad">${escaparHtml(ej.antes)}</td>
+          <td class="good">${escaparHtml(ej.despues)}</td>
+        </tr>
+      `).join('')
+    : `<tr><td colspan="5" style="text-align:center;color:var(--muted);">No se encontraron valores para modificar con el formato seleccionado (${badgeVerificacion}).</td></tr>`;
+
+  statusPanel.style.display = 'flex';
+}
+
+function cargarArchivo(file) {
+  ultimoArchivo = file;
+  fileNameLabel.textContent = `Archivo: ${file.name}`;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    textoOriginal = e.target.result;
+    procesarTexto();
+  };
+  reader.readAsText(file, 'UTF-8');
+}
+
+decimalSelect.addEventListener('change', () => {
+  if (textoOriginal) procesarTexto();
+});
+
+dropzone.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', (e) => {
+  if (e.target.files[0]) cargarArchivo(e.target.files[0]);
+});
+
+dropzone.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  dropzone.classList.add('dragover');
+});
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+dropzone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropzone.classList.remove('dragover');
+  if (e.dataTransfer.files[0]) cargarArchivo(e.dataTransfer.files[0]);
+});
+
+downloadBtn.addEventListener('click', () => {
+  if (!contenidoCorregido) return;
+  const blob = new Blob(['\uFEFF' + contenidoCorregido], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nombreArchivoSalida;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+</script>
+<script src="../js/sidebar.js"></script>
 </body>
 </html>
