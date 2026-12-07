@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Centro de Herramientas CGM</title>
+    <link rel="stylesheet" href="./css/sidebar.css">
+    <style>
+        :root {
+            --bg-canvas: #eef2f7;
+            --bg-surface: #ffffff;
+            --bg-subtle: #f8fafc;
+            --hero-bg: linear-gradient(135deg, #0f172a 0%, #172554 55%, #0c4a6e 100%);
+            --ink: #0f172a;
+            --muted: #475569;
+            --border: #cbd5e1;
+            --border-light: #e2e8f0;
+            --accent: #0284c7;
+            --accent-bright: #38bdf8;
+            --accent-soft: #e0f2fe;
+            --ok-dot: #22c55e;
+            --shadow-hero: 0 18px 36px -14px rgba(15, 23, 42, 0.35);
+            --shadow-card: 0 6px 18px rgba(15, 23, 42, 0.05);
+            --shadow-hover: 0 18px 32px -10px rgba(15, 23, 42, 0.14);
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            overflow-x: hidden;
+            font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            color: var(--ink);
+            background-color: var(--bg-canvas);
+            background-image:
+                radial-gradient(at 15% 5%, rgba(2, 132, 199, 0.08) 0px, transparent 45%),
+                radial-gradient(at 90% 90%, rgba(15, 23, 42, 0.05) 0px, transparent 45%);
+        }
+
+        .home {
+            width: min(1080px, calc(100% - 56px));
+            min-height: calc(100vh - 56px);
+            margin: 28px auto;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 20px;
+        }
+
+        /* --- HERO OSCURO DE ALTO CONTRASTE --- */
+        .hero {
+            position: relative;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 22px;
+            padding: 32px 36px;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            border-radius: 22px;
+            background: var(--hero-bg);
+            color: #f8fafc;
+            box-shadow: var(--shadow-hero);
+            overflow: hidden;
+        }
+
+        .hero::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle at 85% 20%, rgba(56, 189, 248, 0.18), transparent 50%);
+            pointer-events: none;
+        }
+
+        .hero-copy {
+            position: relative;
+            z-index: 1;
+            max-width: 660px;
+        }
+
+        .eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 12px;
+            padding: 5px 12px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(226, 232, 240, 0.22);
+            color: #e2e8f0;
+            font-size: 0.74rem;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+        }
+
+        .eyebrow-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--ok-dot);
+            box-shadow: 0 0 8px rgba(34, 197, 94, 0.8);
+        }
+
+        .hero h1 {
+            margin: 0 0 8px;
+            font-size: clamp(1.9rem, 3.7vw, 2.75rem);
+            font-weight: 800;
+            line-height: 1.08;
+            letter-spacing: -0.035em;
+            color: #ffffff;
+        }
+
+        .hero h1 span {
+            color: var(--accent-bright);
+        }
+
+        .home-subtitle {
+            margin: 0;
+            color: #cbd5e1;
+            font-size: 0.96rem;
+            line-height: 1.6;
+        }
+
+        .hero-meta {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 11px 16px;
+            border-radius: 13px;
+            background: rgba(15, 23, 42, 0.55);
+            border: 1px solid rgba(148, 163, 184, 0.28);
+            color: #cbd5e1;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .hero-meta strong {
+            color: #ffffff;
+            font-weight: 800;
+        }
+
+        /* --- TARJETAS BLANCAS CON BORDES DEFINIDOS --- */
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+        }
+
+        .card {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 22px 24px;
+            border: 1.5px solid var(--border);
+            border-radius: 18px;
+            background: var(--bg-surface);
+            color: inherit;
+            text-decoration: none;
+            box-shadow: var(--shadow-card);
+            transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                        border-color 0.2s ease,
+                        box-shadow 0.22s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-3px);
+            border-color: var(--accent);
+            box-shadow: var(--shadow-hover);
+        }
+
+        .card:focus-visible {
+            outline: 3px solid rgba(2, 132, 199, 0.35);
+            outline-offset: 2px;
+        }
+
+        .card-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .card-icon-wrap {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .card-icon {
+            width: 44px;
+            height: 44px;
+            display: grid;
+            place-items: center;
+            border-radius: 12px;
+            background: #0f172a;
+            border: 1px solid #1e293b;
+            color: #ffffff;
+            font-size: 1.25rem;
+            font-weight: 700;
+            transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+        }
+
+        .card:hover .card-icon {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #ffffff;
+        }
+
+        .card-tag {
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: var(--bg-subtle);
+            border: 1px solid var(--border-light);
+            color: var(--muted);
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+        }
+
+        .card:hover .card-tag {
+            background: var(--accent-soft);
+            border-color: #bae6fd;
+            color: #0369a1;
+        }
+
+        .card-arrow {
+            width: 34px;
+            height: 34px;
+            display: grid;
+            place-items: center;
+            border-radius: 999px;
+            background: var(--bg-subtle);
+            border: 1px solid var(--border-light);
+            color: var(--muted);
+            font-size: 1rem;
+            font-weight: 700;
+            transition: transform 0.2s ease, background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+        }
+
+        .card:hover .card-arrow {
+            transform: translateX(3px);
+            background: #0f172a;
+            border-color: #0f172a;
+            color: #ffffff;
+        }
+
+        .card-body h2 {
+            margin: 0 0 6px;
+            font-size: 1.15rem;
+            font-weight: 750;
+            letter-spacing: -0.02em;
+            color: var(--ink);
+        }
+
+        .card-body p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 0.9rem;
+            line-height: 1.55;
+        }
+
+        @media (max-width: 820px) {
+            .cards {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 760px) {
+            .home {
+                width: calc(100% - 24px);
+                min-height: auto;
+                margin: 76px auto 28px;
+                gap: 16px;
+            }
+
+            .hero {
+                padding: 24px 20px;
+                border-radius: 18px;
+            }
+
+            .card {
+                padding: 20px;
+                border-radius: 16px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .card,
+            .card-icon,
+            .card-tag,
+            .card-arrow {
+                transition: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <main class="home">
+        <section class="hero">
+            <div class="hero-copy">
+                <div class="eyebrow">
+                    <span class="eyebrow-dot" aria-hidden="true"></span>
+                    <span>Operación y telemedida · Air-e</span>
+                </div>
+                <h1>Centro de <span>herramientas CGM</span></h1>
+                <p class="home-subtitle">
+                    Revisa reportes diarios, corrige formatos CSV, detecta intervalos faltantes y genera archivos PRF listos para cargar.
+                </p>
+            </div>
+            <div class="hero-meta">
+                <span>Módulos activos:</span>
+                <strong>4 herramientas</strong>
+            </div>
+        </section>
+
+        <section class="cards" aria-label="Herramientas disponibles">
+            <a class="card" href="./pages/reporte_nrp.html">
+                <div class="card-top">
+                    <div class="card-icon-wrap">
+                        <span class="card-icon" aria-hidden="true">▥</span>
+                        <span class="card-tag">Diario</span>
+                    </div>
+                    <span class="card-arrow" aria-hidden="true">→</span>
+                </div>
+                <div class="card-body">
+                    <h2>Reporte diario</h2>
+                    <p>Consolida registros operativos, revisa desfases y organiza los datos del reporte diario.</p>
+                </div>
+            </a>
+
+            <a class="card" href="./pages/limpiador_csv.html">
+                <div class="card-top">
+                    <div class="card-icon-wrap">
+                        <span class="card-icon" aria-hidden="true">⇄</span>
+                        <span class="card-tag">Formato</span>
+                    </div>
+                    <span class="card-arrow" aria-hidden="true">→</span>
+                </div>
+                <div class="card-body">
+                    <h2>Corrector CSV</h2>
+                    <p>Ajusta separadores decimales, fechas y estructura de tus archivos CSV sin enredos.</p>
+                </div>
+            </a>
+
+            <a class="card" href="./pages/intervalos.html">
+                <div class="card-top">
+                    <div class="card-icon-wrap">
+                        <span class="card-icon" aria-hidden="true">◷</span>
+                        <span class="card-tag">Huecos</span>
+                    </div>
+                    <span class="card-arrow" aria-hidden="true">→</span>
+                </div>
+                <div class="card-body">
+                    <h2>Intervalos CSV</h2>
+                    <p>Detecta saltos o intervalos faltantes en la serie y completa los espacios pendientes.</p>
+                </div>
+            </a>
+
+            <a class="card" href="./pages/generador_prf.html">
+                <div class="card-top">
+                    <div class="card-icon-wrap">
+                        <span class="card-icon" aria-hidden="true">▤</span>
+                        <span class="card-tag">.XLSX → .CSV</span>
+                    </div>
+                    <span class="card-arrow" aria-hidden="true">→</span>
+                </div>
+                <div class="card-body">
+                    <h2>Generador PRF</h2>
+                    <p>Convierte archivos Excel del nativo para Landys y METCOM con desfase de -15 min y salida PRF.</p>
+                </div>
+            </a>
+        </section>
+    </main>
+    <script src="./js/sidebar.js"></script>
+</body>
+</html>

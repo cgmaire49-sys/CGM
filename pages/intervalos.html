@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Revisor de Intervalos CSV</title>
+  <link rel="stylesheet" href="../css/sidebar.css"/>
+  <link rel="stylesheet" href="../css/limpiar.css"/>
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <div>
+        <h1>Revisor y Completador de Intervalos</h1>
+        <p class="sub">Detecta intervalos (15 o 30 min), valida formato <code>DD/MM/YYYY HH:MM</code> y completa faltantes con <code>0</code> en datos.</p>
+      </div>
+      <a class="nav-link" href="./limpiador_csv.html">← Volver a Corrector (> 999.999)</a>
+    </div>
+
+    <div class="controls">
+      <label>
+        Intervalo (minutos)
+        <select id="intervaloSelect">
+          <option value="auto" selected>Detectar automáticamente</option>
+          <option value="15">15 minutos</option>
+          <option value="30">30 minutos</option>
+        </select>
+      </label>
+
+      <label>
+        Columna Fecha/Hora
+        <input type="text" id="colFechaInput" value="B" placeholder="Ej: B" />
+      </label>
+
+      <label>
+        Columnas datos (vacío = auto)
+        <input type="text" id="colsDatosInput" value="" placeholder="Auto (ej: F, G, H, I)" />
+      </label>
+    </div>
+
+    <div class="dropzone" id="dropzone">
+      <strong>Arrastra tu archivo .CSV aquí</strong>
+      <span id="fileNameLabel">o haz clic para seleccionarlo desde tu equipo</span>
+      <input type="file" id="fileInput" accept=".csv,.txt" hidden />
+    </div>
+
+    <div class="actions-row">
+      <button class="primary" id="btnRevisar" disabled>Revisar intervalos</button>
+      <button class="success" id="btnCorregir" disabled>Corregir y descargar CSV</button>
+    </div>
+
+    <div class="box" id="statusBox" style="display:none;"></div>
+
+    <div class="box" id="fmtBox" style="display:none;">
+      <strong style="display:block;margin-bottom:8px;color:var(--muted);font-size:0.88rem;">Fechas/horas sin formato estricto DD/MM/YYYY HH:MM:</strong>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Fila</th>
+              <th>Valor original</th>
+              <th>Formato corregido</th>
+            </tr>
+          </thead>
+          <tbody id="fmtBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="box" id="listBox" style="display:none;">
+      <strong style="display:block;margin-bottom:8px;color:var(--muted);font-size:0.88rem;">Intervalos faltantes detectados:</strong>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Medidor (Col A)</th>
+              <th>Fecha/Hora faltante</th>
+              <th>Entre registro anterior y siguiente</th>
+            </tr>
+          </thead>
+          <tbody id="listBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const fileNameLabel = document.getElementById('fileNameLabel');
+    const btnRevisar = document.getElementById('btnRevisar');
+    const btnCorregir = document.getElementById('btnCorregir');
+    const statusBox = document.getElementById('statusBox');
+    const fmtBox = document.getElementById('fmtBox');
+    const fmtBody = document.getElementById('fmtBody');
+    const listBox = document.getElementById('listBox');
+    const listBody = document.getElementById('listBody');
+
+    let archivoActual = null;
+    let textoActual = '';
+    let faltantesCache = [];
+    let erroresFormatoCache = [];
+    let metaCache = null;
+
+    // Exige exactamente DD/MM/YYYY HH:MM con ceros a la izquierda
+    const REGEX_ESTRICTO_DDMMYYYY_HHMM = /^\d{2}\/\d{2}\/\d{4}\s\d{2}:\d{2}$/;
+
+    function letraAIndice(letra) {
+      const limpia = letra.trim().toUpperCase();
+      if (!/^[A-Z]+$/.test(limpia)) return -1;
+      let idx = 0;
+      for (let i = 0; i < limpia.length; i++) {
+        idx = idx * 26 + (limpia.charCodeAt(i) - 64);
+      }
+      return idx - 1;
+    }
+
+    function indiceALetra(idx) {
+      let n = idx + 1;
+      let res = '';
+      while (n > 0) {
+        const rem = (n - 1) % 26;
+        res = String.fromCharCode(65 + rem) + res;
+        n = Math.floor((n - 1) / 26);
+      }
+      return res;
+    }
+
+    function detectarSeparador(primeraLinea) {
+      const cantPuntoComa = (primeraLinea.match(/;/g) || []).length;
+      const cantComa = (primeraLinea.match(/,/g) || []).length;
+      return cantPuntoComa >= cantComa ? ';' : ',';
+    }
+
+    function parsearFechaHora(str) {
+      if (!str) return null;
+      const s = str.trim();
+
+      let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+      if (m) {
+        return {
+          raw: s,
+          esEstricto: REGEX_ESTRICTO_DDMMYYYY_HHMM.test(s),
+          date: new Date(
+            parseInt(m[3], 10),
+            parseInt(m[2], 10) - 1,
+            parseInt(m[1], 10),
+            parseInt(m[4], 10),
+            parseInt(m[5], 10),
+            m[6] ? parseInt(m[6], 10) : 0
+          )
+        };
+      }
+
+      m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[T\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+      if (m) {
+        return {
+          raw: s,
+          esEstricto: false,
+          date: new Date(
+            parseInt(m[1], 10),
+            parseInt(m[2], 10) - 1,
+            parseInt(m[3], 10),
+            parseInt(m[4], 10),
+            parseInt(m[5], 10),
+            m[6] ? parseInt(m[6], 10) : 0
+          )
+        };
+      }
+
+      return null;
+    }
+
+    // Formato obligatorio exigido por el sistema: DD/MM/YYYY HH:MM
+    function formatearEstricto(date) {
+      const pad = (n) => String(n).padStart(2, '0');
+      const d = pad(date.getDate());
+      const m = pad(date.getMonth() + 1);
+      const y = date.getFullYear();
+      const hh = pad(date.getHours());
+      const mm = pad(date.getMinutes());
+      return `${d}/${m}/${y} ${hh}:${mm}`;
+    }
+
+    function detectarColumnasDatos(filasCols, colFechaIdx) {
+      const manual = document.getElementById('colsDatosInput').value.trim();
+      if (manual) {
+        return manual.split(',').map(letraAIndice).filter(i => i >= 0);
+      }
+
+      let maxCols = 0;
+      const conteo = {};
+      for (let i = 0; i < Math.min(filasCols.length, 200); i++) {
+        const cols = filasCols[i];
+        if (!cols || cols.length < 2) continue;
+        if (cols.length > maxCols) maxCols = cols.length;
+
+        const inicio = Math.max(colFechaIdx + 4, 5);
+        for (let c = inicio; c < cols.length; c++) {
+          const val = (cols[c] || '').trim();
+          if (val && /^[\d.,\s-]+$/.test(val) && /\d/.test(val)) {
+            conteo[c] = (conteo[c] || 0) + 1;
+          }
+        }
+      }
+
+      const detectadas = Object.keys(conteo).map(Number).sort((a, b) => a - b);
+      if (detectadas.length) return detectadas;
+
+      const fallback = [];
+      for (let c = 5; c < maxCols; c++) fallback.push(c);
+      return fallback;
+    }
+
+    function revisarIntervalos() {
+      if (!textoActual) return;
+      const lineas = textoActual.split(/\r?\n/).filter(l => l.trim() !== '');
+      if (lineas.length < 2) return;
+
+      const sep = detectarSeparador(lineas[0]);
+      const colFechaIdx = Math.max(0, letraAIndice(document.getElementById('colFechaInput').value || 'B'));
+      const intervaloConfig = document.getElementById('intervaloSelect').value;
+
+      const filasCols = lineas.map(l => l.split(sep));
+      const tieneEncabezado = !parsearFechaHora(filasCols[0]?.[colFechaIdx]);
+      const filasDatos = tieneEncabezado ? filasCols.slice(1) : filasCols;
+      const colsDatos = detectarColumnasDatos(filasDatos, colFechaIdx);
+
+      const registros = [];
+      const erroresFormato = [];
+      const correccionesFormatoPorFila = new Map();
+
+      filasDatos.forEach((cols, idx) => {
+        const rawVal = (cols[colFechaIdx] || '').trim();
+        const parsed = parsearFechaHora(rawVal);
+        if (parsed) {
+          registros.push({ idxEnDatos: idx, cols, parsed });
+          const fechaFormateada = formatearEstricto(parsed.date);
+          if (!parsed.esEstricto || rawVal !== fechaFormateada) {
+            erroresFormato.push({
+              fila: idx + (tieneEncabezado ? 2 : 1),
+              antes: rawVal,
+              despues: fechaFormateada
+            });
+            correccionesFormatoPorFila.set(idx, fechaFormateada);
+          }
+        }
+      });
+
+      let intervaloMin = intervaloConfig === 'auto' ? 30 : parseInt(intervaloConfig, 10);
+      if (intervaloConfig === 'auto' && registros.length > 1) {
+        const diffs = {};
+        for (let i = 1; i < registros.length; i++) {
+          const diffMin = Math.round((registros[i].parsed.date - registros[i - 1].parsed.date) / 60000);
+          if (diffMin > 0 && diffMin <= 120) {
+            diffs[diffMin] = (diffs[diffMin] || 0) + 1;
+          }
+        }
+        if (diffs[15] && (!diffs[30] || diffs[15] >= diffs[30])) {
+          intervaloMin = 15;
+        } else if (diffs[30]) {
+          intervaloMin = 30;
+        } else {
+          const orden = Object.entries(diffs).sort((a, b) => b[1] - a[1]);
+          if (orden.length) intervaloMin = parseInt(orden[0][0], 10);
+        }
+      }
+
+      const stepMs = intervaloMin * 60000;
+      const faltantes = [];
+      const insercionesPorFila = new Map();
+
+      for (let i = 1; i < registros.length; i++) {
+        const prev = registros[i - 1];
+        const curr = registros[i];
+
+        const medPrev = (prev.cols[0] || '').trim();
+        const medCurr = (curr.cols[0] || '').trim();
+        if (medPrev && medCurr && medPrev !== medCurr) continue;
+
+        const diffMs = curr.parsed.date - prev.parsed.date;
+        if (diffMs > stepMs && diffMs % stepMs === 0) {
+          const pasos = Math.round(diffMs / stepMs) - 1;
+          const lista = insercionesPorFila.get(curr.idxEnDatos) || [];
+
+          for (let p = 1; p <= pasos; p++) {
+            const fechaFaltante = new Date(prev.parsed.date.getTime() + stepMs * p);
+            const textoFecha = formatearEstricto(fechaFaltante);
+
+            const nuevaFila = [...prev.cols];
+            nuevaFila[colFechaIdx] = textoFecha;
+            colsDatos.forEach(cIdx => {
+              if (cIdx < nuevaFila.length) nuevaFila[cIdx] = '0';
+            });
+
+            lista.push(nuevaFila);
+            faltantes.push({
+              medidor: medCurr || medPrev || '-',
+              fechaFaltante: textoFecha,
+              rango: `${formatearEstricto(prev.parsed.date)} → ${formatearEstricto(curr.parsed.date)}`
+            });
+          }
+          insercionesPorFila.set(curr.idxEnDatos, lista);
+        }
+      }
+
+      faltantesCache = faltantes;
+      erroresFormatoCache = erroresFormato;
+      metaCache = {
+        sep,
+        colFechaIdx,
+        tieneEncabezado,
+        encabezado: tieneEncabezado ? filasCols[0] : null,
+        filasDatos,
+        insercionesPorFila,
+        correccionesFormatoPorFila
+      };
+
+      statusBox.style.display = 'block';
+      const colsLetrasTxt = colsDatos.map(indiceALetra).join(', ') || 'ninguna';
+      const hayProblemas = faltantes.length > 0 || erroresFormato.length > 0;
+
+      if (!hayProblemas) {
+        statusBox.className = 'box ok';
+        statusBox.innerHTML = `
+          <div class="ok-text">Todo está correcto: no hay intervalos faltantes ni fechas/horas fuera del formato DD/MM/YYYY HH:MM.</div>
+          <div style="margin-top:6px;color:var(--muted);font-size:0.88rem;">
+            Intervalo evaluado: <strong>${intervaloMin} minutos</strong> | Columnas de datos detectadas: <strong>${colsLetrasTxt}</strong>.
+          </div>
+        `;
+        btnCorregir.disabled = true;
+      } else {
+        statusBox.className = 'box alert';
+        statusBox.innerHTML = `
+          <div class="warn-text">
+            Se detectaron: ${faltantes.length} intervalo(s) faltante(s) y ${erroresFormato.length} fecha(s)/hora(s) sin formato DD/MM/YYYY HH:MM.
+          </div>
+          <div style="margin-top:6px;color:var(--muted);font-size:0.88rem;">
+            Intervalo: <strong>${intervaloMin} minutos</strong> | Columnas de datos a poner en <code>0</code> al insertar faltantes: <strong>${colsLetrasTxt}</strong>.
+          </div>
+        `;
+        btnCorregir.disabled = false;
+      }
+
+      if (erroresFormato.length > 0) {
+        fmtBox.style.display = 'block';
+        fmtBody.innerHTML = erroresFormato.slice(0, 100).map(e => `
+          <tr>
+            <td>${e.fila}</td>
+            <td class="bad">${e.antes}</td>
+            <td class="good">${e.despues}</td>
+          </tr>
+        `).join('') + (erroresFormato.length > 100
+          ? `<tr><td colspan="3" style="text-align:center;color:var(--muted);">Mostrando los primeros 100 de ${erroresFormato.length} ajustes de formato.</td></tr>`
+          : '');
+      } else {
+        fmtBox.style.display = 'none';
+      }
+
+      if (faltantes.length > 0) {
+        listBox.style.display = 'block';
+        listBody.innerHTML = faltantes.slice(0, 100).map((f, idx) => `
+          <tr>
+            <td>${idx + 1}</td>
+            <td>${f.medidor}</td>
+            <td class="good">${f.fechaFaltante}</td>
+            <td>${f.rango}</td>
+          </tr>
+        `).join('') + (faltantes.length > 100
+          ? `<tr><td colspan="4" style="text-align:center;color:var(--muted);">Mostrando los primeros 100 de ${faltantes.length} intervalos faltantes.</td></tr>`
+          : '');
+      } else {
+        listBox.style.display = 'none';
+      }
+    }
+
+    btnRevisar.addEventListener('click', revisarIntervalos);
+
+    btnCorregir.addEventListener('click', () => {
+      if (!metaCache || (faltantesCache.length === 0 && erroresFormatoCache.length === 0)) return;
+      const {
+        sep,
+        colFechaIdx,
+        tieneEncabezado,
+        encabezado,
+        filasDatos,
+        insercionesPorFila,
+        correccionesFormatoPorFila
+      } = metaCache;
+
+      const salto = textoActual.includes('\r\n') ? '\r\n' : '\n';
+      const salida = [];
+
+      if (tieneEncabezado && encabezado) salida.push(encabezado.join(sep));
+
+      filasDatos.forEach((cols, idx) => {
+        const insertar = insercionesPorFila.get(idx);
+        if (insertar && insertar.length) {
+          insertar.forEach(nueva => salida.push(nueva.join(sep)));
+        }
+
+        const filaActual = [...cols];
+        if (correccionesFormatoPorFila.has(idx) && colFechaIdx < filaActual.length) {
+          filaActual[colFechaIdx] = correccionesFormatoPorFila.get(idx);
+        }
+        salida.push(filaActual.join(sep));
+      });
+
+      const base = (archivoActual?.name || 'archivo').replace(/\.csv$/i, '');
+      const blob = new Blob(['\uFEFF' + salida.join(salto)], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${base}_INTERVALOS_COMPLETOS.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    function cargarArchivo(file) {
+      archivoActual = file;
+      fileNameLabel.textContent = `Archivo: ${file.name}`;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        textoActual = e.target.result;
+        btnRevisar.disabled = false;
+        btnCorregir.disabled = true;
+        revisarIntervalos();
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files[0]) cargarArchivo(e.target.files[0]);
+    });
+    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      if (e.dataTransfer.files[0]) cargarArchivo(e.dataTransfer.files[0]);
+    });
+  </script>
+  <script src="../js/sidebar.js"></script>
+</body>
+</html>
