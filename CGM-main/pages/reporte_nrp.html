@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reporte Diario - Air-e</title>
+    <link rel="stylesheet" href="../css/sidebar.css">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/nrp_extras.css">
+</head>
+<body data-reporte-vista="NRP">
+    <nav class="mode-switcher" aria-label="Cambiar tipo de reporte">
+        <a class="mode-switcher__item is-active" href="reporte_mañana.html" aria-current="page">
+            <span class="mode-switcher__dot"></span>
+            <span>Reporte NRP</span>
+        </a>
+        <a class="mode-switcher__item" href="reporte_se.html">
+            <span class="mode-switcher__dot"></span>
+            <span>Reporte SE_</span>
+        </a>
+    </nav>
+
+    <main class="app">
+        <!-- Arriba de todo: solo aparece si hay puntos con INTERIOR -->
+        <div id="nrpBannerInterior" class="nrp-banner-interior" hidden></div>
+
+        <header class="topbar">
+            <div>
+                <h1>Automatización de Reportes - NRP</h1>
+                <p class="subtitle">Pega los datos del sistema, revisa desfases y anomalías, y envía a reporte lo que necesites.</p>
+            </div>
+            <div class="topbar-actions">
+                <label class="btn btn-outline btn-sm" style="cursor:pointer; margin:0;">
+                    Cargar Ejecutivos (.xlsx)
+                    <input id="inputExcelEjecutivos" type="file" accept=".xlsx,.xls" style="display:none;" onchange="nrpCargarBaseEjecutivosManual(this)">
+                </label>
+                <button class="btn btn-danger" type="button" onclick="nrpLimpiarTodo()">Limpiar Todo</button>
+            </div>
+        </header>
+
+        <div class="nrp-exec-status-bar">
+            <span id="nrpEstadoBaseEjecutivos">Ejecutivos (BASE DE DATOS EJECUTIVOS 2026): sin cargar</span>
+        </div>
+
+        <!-- 1. ARRIBA: SOLO PEGAR DATOS DEL SISTEMA -->
+        <section class="panel">
+            <div class="panel-header">
+                <h2>1. Pegar datos del sistema</h2>
+                <span id="contadorFilas" class="pill">0 filas</span>
+            </div>
+            <textarea id="txtEntrada" placeholder="Pega aquí las filas desde Device ID..."></textarea>
+            <div class="btn-row">
+                <button class="btn btn-primary" type="button" onclick="nrpProcesarDatos()">Procesar Datos</button>
+                <button class="btn btn-outline" type="button" onclick="nrpLimpiarCajaEntrada()">Solo Limpiar Caja</button>
+            </div>
+        </section>
+
+        <!-- 2. EN MEDIO: RESULTADO DE DESFASES Y ESTADOS -->
+        <section class="panel table-panel">
+            <div class="panel-header">
+                <h2>2. Resultado de desfases y estados</h2>
+                <button class="btn btn-primary btn-sm" type="button" onclick="nrpCopiarColumnasCalculadas()">
+                    Copiar Columnas Calculadas para Excel
+                </button>
+            </div>
+
+            <div class="filtros-bar" aria-label="Filtros rápidos de resultados">
+                <span class="filtros-label">Filtrar:</span>
+                <button class="chip active" type="button" data-filtro="todos" onclick="nrpToggleFiltro('todos')">Todos</button>
+                <button class="chip" type="button" data-filtro="aldia" onclick="nrpToggleFiltro('aldia')">Solo Al día</button>
+                <button class="chip" type="button" data-filtro="ayer" onclick="nrpToggleFiltro('ayer')">Solo Ayer</button>
+                <button class="chip" type="button" data-filtro="2dias" onclick="nrpToggleFiltro('2dias')">Solo Hace 2 días</button>
+                <button class="chip" type="button" data-filtro="desfase" onclick="nrpToggleFiltro('desfase')">Solo Con desfase</button>
+                <button class="chip" type="button" data-filtro="atrasados" onclick="nrpToggleFiltro('atrasados')">No al día</button>
+                <button class="chip" type="button" data-filtro="anomalias" onclick="nrpToggleFiltro('anomalias')">Solo anomalías</button>
+                <select id="filtroTipoAnomalia" class="select-filtro-anomalia" onchange="nrpAplicarFiltrosYOrden()" title="Filtrar por tipo de anomalía">
+                    <option value="">Tipo de anomalía (Todas)</option>
+                    <option value="IP y Puerto No responden">IP y Puerto No responden</option>
+                    <option value="Puerto no responde">Puerto no responde</option>
+                    <option value="IP no responde">IP no responde</option>
+                    <option value="Medidor no responde">Medidor no responde</option>
+                </select>
+                <button class="btn btn-outline btn-sm" type="button" onclick="nrpLimpiarFiltros()">Limpiar filtros</button>
+            </div>
+
+            <div class="busqueda-lote">
+                <input
+                    id="filtroCodigos"
+                    type="text"
+                    class="input-filtro"
+                    placeholder="Buscar o pegar varios Device ID, Account No, IP o Phone..."
+                    oninput="nrpAplicarFiltrosYOrden()"
+                >
+                <button class="btn btn-outline btn-sm" type="button" onclick="nrpLimpiarFiltroCodigos()">Borrar búsqueda</button>
+            </div>
+
+            <div class="table-wrap">
+                <table id="tablaCalculos">
+                    <thead>
+                        <tr>
+                            <th class="sortable" data-sort="idx" onclick="nrpOrdenarPor('idx')"># <span class="sort-indicator"></span></th>
+                            <th class="sortable" data-sort="deviceId" onclick="nrpOrdenarPor('deviceId')">Device ID <span class="sort-indicator"></span></th>
+                            <th class="sortable" data-sort="accountNo" onclick="nrpOrdenarPor('accountNo')">Account No <span class="sort-indicator"></span></th>
+                            <th class="sortable" data-sort="descripcion" onclick="nrpOrdenarPor('descripcion')">Description <span class="sort-indicator"></span></th>
+                            <th class="sortable" data-sort="estado" onclick="nrpOrdenarPor('estado')">Estado Fecha <span class="sort-indicator"></span></th>
+                            <th class="sortable" data-sort="desfase" onclick="nrpOrdenarPor('desfase')">Desfase <span class="sort-indicator"></span></th>
+                            <th class="sortable" data-sort="original" onclick="nrpOrdenarPor('original')">Fecha/Hora Original <span class="sort-indicator"></span></th>
+                            <th class="sortable" data-sort="corregida" onclick="nrpOrdenarPor('corregida')">Fecha/Hora Corregida <span class="sort-indicator"></span></th>
+                            <th class="sortable" data-sort="ip" onclick="nrpOrdenarPor('ip')">IP <span class="sort-indicator"></span></th>
+                            <th class="sortable" data-sort="phone" onclick="nrpOrdenarPor('phone')">Phone <span class="sort-indicator"></span></th>
+                            <th class="sortable" data-sort="anomalia" onclick="nrpOrdenarPor('anomalia')">Anomalía <span class="sort-indicator"></span></th>
+                            <th>Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td colspan="12" class="empty-msg">Pega tus datos y haz clic en <strong>Procesar Datos</strong>.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 3. ABAJO: PARA REPORTAR -->
+        <section class="panel table-panel">
+            <div class="panel-header">
+                <div>
+                    <h2>3. Para reportar</h2>
+                    <span id="contadorReporte" class="pill pill-alert">0 en reporte</span>
+                    <span id="contadorDirecciones" class="pill">0 direcciones</span>
+                </div>
+                <div class="btn-row">
+                    <button class="btn btn-primary btn-sm" type="button" onclick="nrpAlternarPanelDirecciones()">
+                        Cargar / actualizar direcciones
+                    </button>
+                    <button class="btn btn-success btn-sm" type="button" onclick="nrpCopiarParaReportar()">Copiar Para Reportar para Excel</button>
+                    <button class="btn btn-danger" type="button" onclick="nrpVaciarParaReportar()">Vaciar Para Reportar</button>
+                </div>
+            </div>
+
+            <div class="table-wrap">
+                <table id="tablaParaReportar">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Código</th>
+                            <th>Nombre</th>
+                            <th>No. Medidor</th>
+                            <th>Tipo Medidor</th>
+                            <th>Delegación</th>
+                            <th>Localidad</th>
+                            <th>Dirección</th>
+                            <th>Principal/Respaldo</th>
+                            <th>Last Read</th>
+                            <th>IP</th>
+                            <th>Phone</th>
+                            <th>Anomalía</th>
+                            <th>Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td colspan="14" class="empty-msg">Usa <strong>Enviar a reporte</strong> en los resultados para agregar medidores aquí.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- PANEL COMPACTO OCULTO POR DEFECTO: EXCEL DE DIRECCIONES (HOJA CONSOLIDADO - SOLO FRT) -->
+        <section id="panelDirecciones" class="panel panel-direcciones-compacto" hidden>
+            <div class="panel-header">
+                <div>
+                    <h2>Padrón de direcciones (hoja CONSOLIDADO)</h2>
+                    <p class="subtitle">Cruce exclusivo por Frt. Mantiene las direcciones ya guardadas.</p>
+                </div>
+                <div class="btn-row">
+                    <button class="btn btn-primary btn-sm" type="button" onclick="nrpAbrirSelectorExcelDirecciones()">
+                        Subir Excel (.xlsx / .xls)
+                    </button>
+                    <input id="inputExcelDirecciones" type="file" accept=".xlsx,.xls" style="display:none;" onchange="nrpManejarArchivoExcel(this)">
+                    <button class="btn btn-outline btn-sm" type="button" onclick="nrpLimpiarDirecciones()">
+                        Borrar Padrón
+                    </button>
+                    <button class="btn btn-outline btn-sm" type="button" onclick="nrpAlternarPanelDirecciones(false)">
+                        Cerrar
+                    </button>
+                </div>
+            </div>
+
+            <div id="dropZoneDirecciones" class="dropzone-limpio" tabindex="0" role="button" aria-label="Seleccionar archivo Excel">
+                <span class="dropzone-limpio__icon" aria-hidden="true">⇧</span>
+                <strong>Arrastra tu archivo Excel aquí</strong>
+                <span class="dropzone-limpio__hint">o haz clic para seleccionarlo desde tu equipo</span>
+                <span class="dropzone-limpio__detail">Lee únicamente la hoja <b>CONSOLIDADO</b> y cruza por <b>Frt</b>.</span>
+            </div>
+        </section>
+    </main>
+
+    <!-- VENTANITA ORGANIZADA DE INFORMACIÓN DEL PUNTO (AL PULSAR "i") -->
+    <div id="nrpModalInfoPunto" class="nrp-info-backdrop" role="dialog" aria-modal="true" aria-labelledby="nrpInfoTitulo" hidden>
+        <div class="nrp-info-card">
+            <div class="nrp-info-header">
+                <div>
+                    <span id="nrpInfoBadge" class="nrp-info-badge">Detalle del punto</span>
+                    <h3 id="nrpInfoTitulo">Información del punto</h3>
+                </div>
+                <button type="button" class="nrp-info-close" aria-label="Cerrar" onclick="nrpCerrarInfoPunto()">✕</button>
+            </div>
+            <div id="nrpInfoCuerpo" class="nrp-info-body"></div>
+            <div class="nrp-info-footer">
+                <button type="button" class="btn btn-primary btn-sm" onclick="nrpCerrarInfoPunto()">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modalConfirmacion" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitulo" hidden>
+        <div class="modal-card">
+            <div class="modal-header">
+                <span id="modalBadge" class="modal-badge">Confirmación</span>
+                <h3 id="modalTitulo">Confirmar acción</h3>
+            </div>
+            <p id="modalMensaje" class="modal-mensaje"></p>
+            <div class="modal-actions">
+                <button id="btnCancelarModal" class="btn btn-outline" type="button">Cancelar</button>
+                <button id="btnConfirmarModal" class="btn btn-danger" type="button">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast" aria-live="polite"></div>
+
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <script src="../js/sidebar.js"></script>
+    <script src="../js/sync_reportes.js"></script>
+    <script src="../js/script.js"></script>
+    <script src="../js/nrp_ejecutivos_y_puntos.js"></script>
+</body>
+</html>

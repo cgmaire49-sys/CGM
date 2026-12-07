@@ -1,0 +1,237 @@
+[hidden] {
+    display: none !important;
+}
+
+.nrp-banner-interior {
+    margin-bottom: 12px;
+    padding: 11px 16px;
+    border-radius: 12px;
+    background: #fff7ed;
+    border: 1.5px solid #f97316;
+    color: #9a3412;
+    font-weight: 800;
+    font-size: 0.95rem;
+}
+
+.nrp-exec-status-bar {
+    margin-bottom: 12px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    font-size: 0.84rem;
+    font-weight: 600;
+}
+
+/* Encima de la fila/celda cuando NO es de reporte */
+.nrp-aviso-no-reporte {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #b45309;
+    background: #fef3c7;
+    border: 1px solid #fcd34d;
+    padding: 2px 7px;
+    border-radius: 6px;
+    margin-bottom: 4px;
+    display: inline-block;
+}
+
+/* Botón "i" adelante y luego "Enviar a reporte" */
+.nrp-celda-acciones {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
+}
+
+.nrp-btn-info {
+    width: 28px;
+    height: 28px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    border: 1.5px solid #0284c7;
+    background: #f0f9ff;
+    color: #0369a1;
+    font-family: Georgia, serif;
+    font-style: italic;
+    font-weight: 700;
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s ease;
+}
+
+.nrp-btn-info:hover {
+    transform: translateY(-1px);
+    background: #e0f2fe;
+}
+
+.nrp-btn-info.is-interior {
+    background: #ea580c;
+    border-color: #c2410c;
+    color: #ffffff;
+    box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.28);
+}
+
+.nrp-btn-info.is-interior:hover {
+    background: #c2410c;
+}
+
+/* Modal bonito y organizado para información del punto */
+.nrp-info-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(2px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 1200;
+}
+
+.nrp-info-card {
+    width: 100%;
+    max-width: 460px;
+    background: #ffffff;
+    border-radius: 16px;
+    border: 1px solid #cbd5e1;
+    box-shadow: 0 24px 54px rgba(15, 23, 42, 0.28);
+    overflow: hidden;
+}
+
+.nrp-info-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 20px;
+    background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.nrp-info-badge {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    background: #e0f2fe;
+    color: #0369a1;
+    margin-bottom: 6px;
+}
+
+.nrp-info-badge.is-interior {
+    background: #ffedd5;
+    color: #c2410c;
+}
+
+.nrp-info-header h3 {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: #0f172a;
+}
+
+.nrp-info-close {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #475569;
+    cursor: pointer;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s ease;
+}
+
+.nrp-info-close:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
+.nrp-info-body {
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.nrp-info-section {
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    display: grid;
+    gap: 8px;
+}
+
+.nrp-info-section-title {
+    font-size: 0.74rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #64748b;
+}
+
+.nrp-info-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 0.88rem;
+    color: #1e293b;
+}
+
+.nrp-info-row span:first-child {
+    color: #475569;
+    font-weight: 600;
+}
+
+.nrp-info-row span:last-child {
+    font-weight: 700;
+    color: #0f172a;
+    text-align: right;
+}
+
+.nrp-pill-ok {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #dcfce7;
+    color: #166534;
+    font-size: 0.78rem;
+}
+
+.nrp-pill-warn {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #fef3c7;
+    color: #92400e;
+    font-size: 0.78rem;
+}
+
+.nrp-pill-interior {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #ffedd5;
+    color: #9a3412;
+    font-size: 0.78rem;
+}
+
+.nrp-info-footer {
+    padding: 12px 20px;
+    background: #f8fafc;
+    border-top: 1px solid #e2e8f0;
+    display: flex;
+    justify-content: flex-end;
+}
