@@ -208,7 +208,7 @@ function nrpActualizarBannerInteriorNrp() {
 
     const totalInterior = (nrpUltimasFilasCalculadas || []).filter(f => nrpObtenerMeta(f).esInterior).length;
     if (totalInterior > 0) {
-        banner.textContent = `hay ${totalInterior} del interior`;
+        banner.textContent = `Hay ${totalInterior} Del INTERIOR`;
         banner.hidden = false;
     } else {
         banner.textContent = "";
