@@ -319,7 +319,7 @@
                 <div class="prf-controles-grid">
                     <div class="prf-campo-grupo">
                         <label for="prfCorrerMarca" class="prf-campo-label">Marca del Medidor</label>
-                        <select id="prfCorrerMarca" class="prf-selector-medidor" onchange="prfActualizarVistaCorrerFecha()">
+                        <select id="prfCorrerMarca" class="prf-selector-medidor" onchange="cerosActualizarVista()">
                             <option value="landys_zmy">Landys ZMY</option>
                             <option value="landys_zmx" selected>Landys ZMX</option>
                             <option value="metcom">METCOM</option>
@@ -335,7 +335,7 @@
                             pattern="[0-9]*"
                             class="prf-input-control"
                             placeholder="Ej. 84339644"
-                            oninput="prfSanitizarCorrerNoins(this.value)"
+                            oninput="cerosSanitizarNoins(this.value)"
                         >
                     </div>
 
@@ -349,7 +349,7 @@
                             step="1"
                             value="15"
                             class="prf-input-control"
-                            oninput="prfActualizarVistaCorrerFecha()"
+                            oninput="cerosActualizarVista()"
                         >
                     </div>
 
@@ -359,7 +359,7 @@
                             id="prfCorrerFechaInicio"
                             type="datetime-local"
                             class="prf-input-control"
-                            onchange="prfActualizarVistaCorrerFecha()"
+                            onchange="cerosActualizarVista()"
                         >
                     </div>
 
@@ -369,13 +369,13 @@
                             id="prfCorrerFechaFin"
                             type="datetime-local"
                             class="prf-input-control"
-                            onchange="prfActualizarVistaCorrerFecha()"
+                            onchange="cerosActualizarVista()"
                         >
                     </div>
                 </div>
 
                 <div class="prf-correr-accion">
-                    <button class="btn btn-success" type="button" onclick="prfDescargarCorrerFechaCsv()">
+                    <button class="btn btn-success" type="button" onclick="cerosDescargarCsv()">
                         Descargar CSV
                     </button>
                 </div>
@@ -515,6 +515,7 @@
 
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <script src="../js/sidebar.js"></script>
+    <script src="../js/cargar_ceros.js"></script>
     <script src="../js/generador_prf.js"></script>
 </body>
 </html>
