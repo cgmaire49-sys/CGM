@@ -244,7 +244,7 @@
         <header class="topbar">
             <div>
                 <h1>Generador de Archivos PRF</h1>
-                <p class="subtitle">Carga los archivos Excel (.xlsx) que descargas del nativo para convertirlo a prf o genera un prf con datos en ceros para correr fecha.</p>
+                <p class="subtitle">Carga los archivos Excel (.xlsx) que descargas del nativo para convertirlo a prf o genera un prf con datos en ceros en el rango que elijas.</p>
             </div>
             <div class="topbar-actions">
                 <button class="btn btn-danger" type="button" onclick="prfLimpiarTodo()">Limpiar Todo</button>
@@ -259,11 +259,11 @@
             </div>
 
             <div class="prf-modo-tabs" role="tablist" aria-label="Modo del Generador PRF">
-                <button id="prfTabExcel" type="button" class="prf-modo-tab is-active" onclick="prfCambiarModo('excel')">
+                <button id="prfTabExcel" type="button" class="prf-modo-tab is-active" onclick="prfSolicitarCambioModo('excel')">
                     Excel nativo (.xlsx)
                 </button>
-                <button id="prfTabCorrerFecha" type="button" class="prf-modo-tab" onclick="prfCambiarModo('correr_fecha')">
-                    Correr fecha
+                <button id="prfTabCorrerFecha" type="button" class="prf-modo-tab" onclick="prfSolicitarCambioModo('correr_fecha')">
+                    Cargar Ceros
                 </button>
             </div>
 
@@ -287,7 +287,7 @@
                             inputmode="numeric"
                             pattern="[0-9]*"
                             class="prf-input-control"
-                           
+                            placeholder="Ej. 84339644"
                             oninput="prfActualizarNoinsManual(this.value)"
                         >
                     </div>
@@ -314,11 +314,11 @@
                 </div>
             </div>
 
-            <!-- MODO CORRER FECHA (UNA FILA EN CEROS) -->
+            <!-- MODO CARGAR CEROS (RANGO DE FECHA Y HORA POR MARCA) -->
             <div id="prfBloqueCorrerFecha" hidden>
                 <div class="prf-controles-grid">
                     <div class="prf-campo-grupo">
-                        <label for="prfCorrerMarca" class="prf-campo-label">Marca</label>
+                        <label for="prfCorrerMarca" class="prf-campo-label">Marca del Medidor</label>
                         <select id="prfCorrerMarca" class="prf-selector-medidor" onchange="prfActualizarVistaCorrerFecha()">
                             <option value="landys_zmy">Landys ZMY</option>
                             <option value="landys_zmx" selected>Landys ZMX</option>
@@ -334,15 +334,39 @@
                             inputmode="numeric"
                             pattern="[0-9]*"
                             class="prf-input-control"
-                            
+                            placeholder="Ej. 84339644"
                             oninput="prfSanitizarCorrerNoins(this.value)"
                         >
                     </div>
 
                     <div class="prf-campo-grupo">
-                        <label for="prfCorrerFechaHora" class="prf-campo-label">Fecha y hora (24h)</label>
+                        <label for="prfCorrerIntervalo" class="prf-campo-label">Intervalo (min)</label>
                         <input
-                            id="prfCorrerFechaHora"
+                            id="prfCorrerIntervalo"
+                            type="number"
+                            min="1"
+                            max="1440"
+                            step="1"
+                            value="15"
+                            class="prf-input-control"
+                            oninput="prfActualizarVistaCorrerFecha()"
+                        >
+                    </div>
+
+                    <div class="prf-campo-grupo">
+                        <label for="prfCorrerFechaInicio" class="prf-campo-label">Fecha y hora inicio (24h)</label>
+                        <input
+                            id="prfCorrerFechaInicio"
+                            type="datetime-local"
+                            class="prf-input-control"
+                            onchange="prfActualizarVistaCorrerFecha()"
+                        >
+                    </div>
+
+                    <div class="prf-campo-grupo">
+                        <label for="prfCorrerFechaFin" class="prf-campo-label">Fecha y hora fin (24h)</label>
+                        <input
+                            id="prfCorrerFechaFin"
                             type="datetime-local"
                             class="prf-input-control"
                             onchange="prfActualizarVistaCorrerFecha()"
@@ -358,12 +382,12 @@
             </div>
         </section>
 
-        <!-- VISTA PREVIA TABLA CORRER FECHA -->
+        <!-- VISTA PREVIA TABLA CARGAR CEROS -->
         <section id="prfPanelCorrerTabla" class="panel table-panel" hidden>
             <div class="panel-header">
                 <div>
-                    <h2>2. Vista previa correr fecha (.csv)</h2>
-                    <span class="pill">1 fila</span>
+                    <h2>2. Vista previa Cargar Ceros (.csv)</h2>
+                    <span id="prfContadorCeros" class="pill">0 filas</span>
                 </div>
             </div>
 
