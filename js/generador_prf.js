@@ -69,7 +69,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const sel = document.getElementById("prfTipoMedidor");
     if (sel) prfMarcaActiva = sel.value;
     prfInicializarDropZone();
-    prfInicializarFechaCorrerDefecto();
+    prfInicializarRangoCerosDefecto();
     prfActualizarVistaCorrerFecha();
     prfRenderizarCabeceraTabla();
     prfActualizarContadoresFiltro();
@@ -103,6 +103,59 @@ function prfMostrarAviso(mensaje) {
     }, 3000);
 }
 
+function prfHayTrabajoEnCursoExcel() {
+    return Boolean(prfArchivoCargado || (Array.isArray(prfFilas) && prfFilas.length > 0));
+}
+
+function prfSolicitarCambioModo(nuevoModo) {
+    const modoDestino = nuevoModo === "correr_fecha" ? "correr_fecha" : "excel";
+    if (modoDestino === prfModoActual) return;
+
+    if (prfModoActual === "excel" && modoDestino === "correr_fecha" && prfHayTrabajoEnCursoExcel()) {
+        prfAbrirModal({
+            badge: "Cambio de modo",
+            titulo: "Cambiar a Cargar Ceros",
+            mensaje: "Tienes un archivo o datos en curso en Excel nativo. Si cambias a Cargar Ceros, se perderá lo que estabas trabajando aquí. ¿Deseas continuar?",
+            onAceptar: () => {
+                prfLimpiarEstadoExcelSinConfirmar();
+                prfCambiarModo("correr_fecha");
+            },
+            onCancelar: () => {
+                prfCambiarModo("excel");
+            }
+        });
+        return;
+    }
+
+    prfCambiarModo(modoDestino);
+}
+
+function prfLimpiarEstadoExcelSinConfirmar() {
+    prfFilas = [];
+    prfNoinsActual = "";
+    prfNombreSalidaActual = "";
+    prfNombreArchivoPersonalizado = false;
+    prfNombreArchivoOrigen = "";
+    prfArchivoCargado = false;
+    prfFiltroEstado = "todos";
+    prfFiltroFechaTexto = "";
+
+    const inpFile = document.getElementById("prfInputArchivo");
+    if (inpFile) inpFile.value = "";
+    const inpNoins = document.getElementById("prfInputNoins");
+    if (inpNoins) inpNoins.value = "";
+    const inpNombre = document.getElementById("prfInputNombreArchivo");
+    if (inpNombre) inpNombre.value = "";
+    const inpFecha = document.getElementById("prfInputFechaFiltro");
+    if (inpFecha) inpFecha.value = "";
+    const badge = document.getElementById("prfEstadoBadge");
+    if (badge) badge.textContent = "Sin archivo cargado";
+
+    prfActualizarContadoresFiltro();
+    prfConfigurarLimitesCalendario();
+    prfRenderizarPreview();
+}
+
 function prfCambiarModo(modo) {
     prfModoActual = modo === "correr_fecha" ? "correr_fecha" : "excel";
 
@@ -127,20 +180,48 @@ function prfCambiarModo(modo) {
     }
 
     if (prfModoActual === "correr_fecha") {
+        prfInicializarRangoCerosDefecto();
         prfActualizarVistaCorrerFecha();
     }
 }
 
-function prfInicializarFechaCorrerDefecto() {
-    const input = document.getElementById("prfCorrerFechaHora");
-    if (!input || input.value) return;
+function prfParsearDatetimeLocal(valorIso) {
+    const m = String(valorIso ?? "").trim().match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+    if (!m) return null;
+    const f = new Date(
+        Number(m[1]),
+        Number(m[2]) - 1,
+        Number(m[3]),
+        Number(m[4]),
+        Number(m[5]),
+        0
+    );
+    return isNaN(f.getTime()) ? null : f;
+}
+
+function prfToDatetimeLocalStr(fecha) {
+    const pad = n => String(n).padStart(2, "0");
+    return `${fecha.getFullYear()}-${pad(fecha.getMonth() + 1)}-${pad(fecha.getDate())}T${pad(fecha.getHours())}:${pad(fecha.getMinutes())}`;
+}
+
+function prfFormatearFechaHoraCeros(fecha) {
+    const pad = n => String(n).padStart(2, "0");
+    return `${pad(fecha.getDate())}/${pad(fecha.getMonth() + 1)}/${fecha.getFullYear()} ${pad(fecha.getHours())}:${pad(fecha.getMinutes())}`;
+}
+
+function prfInicializarRangoCerosDefecto() {
+    const inpInicio = document.getElementById("prfCorrerFechaInicio");
+    const inpFin = document.getElementById("prfCorrerFechaFin");
     const ahora = new Date();
-    const yyyy = String(ahora.getFullYear());
-    const mm = String(ahora.getMonth() + 1).padStart(2, "0");
-    const dd = String(ahora.getDate()).padStart(2, "0");
-    const hh = String(ahora.getHours()).padStart(2, "0");
-    const min = String(ahora.getMinutes()).padStart(2, "0");
-    input.value = `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+    ahora.setSeconds(0, 0);
+
+    if (inpInicio && !inpInicio.value) {
+        const inicio = new Date(ahora.getTime() - 60 * 60 * 1000);
+        inpInicio.value = prfToDatetimeLocalStr(inicio);
+    }
+    if (inpFin && !inpFin.value) {
+        inpFin.value = prfToDatetimeLocalStr(ahora);
+    }
 }
 
 function prfSanitizarCorrerNoins(valor) {
@@ -152,58 +233,104 @@ function prfSanitizarCorrerNoins(valor) {
     prfActualizarVistaCorrerFecha();
 }
 
-function prfFormatearFechaHoraCorrer(valorIso) {
-    const limpio = String(valorIso ?? "").trim();
-    const m = limpio.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
-    if (!m) return "";
-    return `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}`;
-}
-
-function prfConstruirCsvCorrerFecha() {
+function prfConstruirCsvCargarCeros() {
     const marcaKey = document.getElementById("prfCorrerMarca")?.value || "landys_zmx";
     const config = PRF_CONFIG_MEDIDORES[marcaKey] || PRF_CONFIG_MEDIDORES.landys_zmx;
     const noins = (document.getElementById("prfCorrerNoins")?.value || "").replace(/\D+/g, "").trim();
-    const fechaHoraIso = document.getElementById("prfCorrerFechaHora")?.value || "";
-    const fechaHoraFmt = prfFormatearFechaHoraCorrer(fechaHoraIso);
+
+    let intervalo = parseInt(document.getElementById("prfCorrerIntervalo")?.value || "15", 10);
+    if (!Number.isFinite(intervalo) || intervalo < 1) intervalo = 15;
+
+    const fechaIni = prfParsearDatetimeLocal(document.getElementById("prfCorrerFechaInicio")?.value || "");
+    const fechaFin = prfParsearDatetimeLocal(document.getElementById("prfCorrerFechaFin")?.value || "");
 
     const encabezadoCols = ["NOINS", "DATETIME", "NOINTERVALS", "FLAG", "NUM_LOG", ...config.canales];
     const ceros = config.canales.map(() => "0");
-    const filaCols = [noins, fechaHoraFmt, "15", "0", "1", ...ceros];
+    const filasCols = [];
+
+    if (fechaIni && fechaFin && fechaIni.getTime() <= fechaFin.getTime()) {
+        const pasoMs = intervalo * 60 * 1000;
+        const maxFilas = 10000;
+        let actual = new Date(fechaIni.getTime());
+
+        while (actual.getTime() <= fechaFin.getTime() && filasCols.length < maxFilas) {
+            filasCols.push([
+                noins,
+                prfFormatearFechaHoraCeros(actual),
+                String(intervalo),
+                "0",
+                "1",
+                ...ceros
+            ]);
+            actual = new Date(actual.getTime() + pasoMs);
+        }
+    }
 
     const encabezado = encabezadoCols.join(";");
-    const fila = filaCols.join(";");
+    const cuerpo = filasCols.map(f => f.join(";")).join("\r\n");
+    const textoCsv = filasCols.length > 0 ? `${encabezado}\r\n${cuerpo}\r\n` : `${encabezado}\r\n`;
 
     return {
         noins,
-        fechaHoraFmt,
+        intervalo,
+        fechaIni,
+        fechaFin,
         encabezadoCols,
-        filaCols,
-        textoCsv: `${encabezado}\r\n${fila}\r\n`
+        filasCols,
+        textoCsv
     };
 }
 
 function prfActualizarVistaCorrerFecha() {
     const trHead = document.getElementById("prfCabeceraCorrer");
     const tbody = document.getElementById("prfCuerpoCorrer");
+    const pill = document.getElementById("prfContadorCeros");
     if (!trHead || !tbody) return;
 
-    const { encabezadoCols, filaCols } = prfConstruirCsvCorrerFecha();
+    const { encabezadoCols, filasCols, fechaIni, fechaFin } = prfConstruirCsvCargarCeros();
     trHead.innerHTML = encabezadoCols.map(col => `<th>${prfEscaparHtml(col)}</th>`).join("");
-    tbody.innerHTML = `<tr>${filaCols.map(val => `<td>${prfEscaparHtml(val)}</td>`).join("")}</tr>`;
+
+    if (pill) {
+        pill.textContent = `${filasCols.length} ${filasCols.length === 1 ? "fila" : "filas"}`;
+    }
+
+    if (!fechaIni || !fechaFin) {
+        tbody.innerHTML = `<tr><td colspan="${encabezadoCols.length}" class="empty-msg">Selecciona fecha/hora de inicio y fin para generar los ceros.</td></tr>`;
+        return;
+    }
+
+    if (fechaIni.getTime() > fechaFin.getTime()) {
+        tbody.innerHTML = `<tr><td colspan="${encabezadoCols.length}" class="empty-msg">La fecha/hora de inicio no puede ser mayor que la fecha/hora de fin.</td></tr>`;
+        return;
+    }
+
+    if (filasCols.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="${encabezadoCols.length}" class="empty-msg">Sin intervalos en el rango seleccionado.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = filasCols
+        .map(filaCols => `<tr>${filaCols.map(val => `<td>${prfEscaparHtml(val)}</td>`).join("")}</tr>`)
+        .join("");
 }
 
 function prfDescargarCorrerFechaCsv() {
-    const { noins, fechaHoraFmt, textoCsv } = prfConstruirCsvCorrerFecha();
-    if (!noins) {
-        prfMostrarAviso("Ingresa el número de medidor (NOINS).");
+    const { noins, filasCols, fechaIni, fechaFin, textoCsv } = prfConstruirCsvCargarCeros();
+
+    if (!fechaIni || !fechaFin) {
+        prfMostrarAviso("Selecciona fecha/hora de inicio y fin.");
         return;
     }
-    if (!fechaHoraFmt) {
-        prfMostrarAviso("Selecciona la fecha y hora.");
+    if (fechaIni.getTime() > fechaFin.getTime()) {
+        prfMostrarAviso("La fecha/hora de inicio debe ser menor o igual a la de fin.");
+        return;
+    }
+    if (filasCols.length === 0) {
+        prfMostrarAviso("No hay filas para descargar en ese rango.");
         return;
     }
 
-    const nombreArchivo = `${noins}.csv`;
+    const nombreArchivo = `${noins || "ceros"}.csv`;
     const blob = new Blob([textoCsv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
 
@@ -215,7 +342,7 @@ function prfDescargarCorrerFechaCsv() {
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
 
-    prfMostrarAviso(`Descargado ${nombreArchivo} (${fechaHoraFmt}).`);
+    prfMostrarAviso(`Descargado ${nombreArchivo} (${filasCols.length} filas en 0).`);
 }
 
 function prfAbrirModal({ badge = "Confirmación", titulo, mensaje, onAceptar, onCancelar = null }) {
@@ -336,422 +463,78 @@ function prfExtraerSerieDesdeHojaInfo(libro) {
 }
 
 function prfExtraerNumeroMedidor(nombreArchivo, nombreHoja, libro) {
-    const baseArchivo = String(nombreArchivo || "").replace(/\.[^.]+$/, "").trim();
-    const matchInicio = baseArchivo.match(/^(\d{5,})/);
+    const baseArchivo = String(nombreArchivo || "").replace(/\.[^.]+$/, "");
+    const matchInicio = baseArchivo.match(/^\s*(\d{4,})/);
     if (matchInicio) return matchInicio[1];
 
-    const hojaLimpia = String(nombreHoja || "").trim();
-    const matchHoja = hojaLimpia.match(/(\d{7,})$/);
-    if (matchHoja) return matchHoja[1];
-
-    const matchArchivo = baseArchivo.match(/(\d{6,})/);
-    if (matchArchivo) return matchArchivo[1];
+    const matchAny = baseArchivo.match(/\b(\d{5,})\b/);
+    if (matchAny) return matchAny[1];
 
     if (libro) {
         const serieInfo = prfExtraerSerieDesdeHojaInfo(libro);
         if (serieInfo) return serieInfo;
     }
 
+    const matchHoja = String(nombreHoja || "").match(/\b(\d{5,})\b/);
+    if (matchHoja) return matchHoja[1];
+
     return "";
 }
 
-function prfFormatearDesdeTs(ts) {
-    const d = new Date(ts);
-    const dd = String(d.getDate()).padStart(2, "0");
-    const mm = String(d.getMonth() + 1).padStart(2, "0");
-    const yyyy = String(d.getFullYear());
-    const hh = String(d.getHours()).padStart(2, "0");
-    const min = String(d.getMinutes()).padStart(2, "0");
-    return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
-}
-
-function prfFormatearInputDate(ts) {
-    const d = new Date(ts);
-    const yyyy = String(d.getFullYear());
-    const mm = String(d.getMonth() + 1).padStart(2, "0");
-    const dd = String(d.getDate()).padStart(2, "0");
-    return `${yyyy}-${mm}-${dd}`;
-}
-
-function prfParsearFechaNativo(valorCelda) {
-    if (valorCelda === null || valorCelda === undefined) return null;
-
-    let tsBase = null;
-
-    if (valorCelda instanceof Date && !isNaN(valorCelda.getTime())) {
-        tsBase = new Date(
-            valorCelda.getFullYear(),
-            valorCelda.getMonth(),
-            valorCelda.getDate(),
-            valorCelda.getHours(),
-            valorCelda.getMinutes()
-        ).getTime();
-    } else {
-        const limpia = String(valorCelda)
-            .replace(/[\u00a0\u202f]/g, " ")
-            .replace(/\(0x[0-9a-f]+\)/gi, "")
-            .trim();
-
-        let m = limpia.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})\s+(\d{1,2}):(\d{2})/);
-        if (m) {
-            tsBase = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5])).getTime();
-        } else {
-            m = limpia.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})\s+(\d{1,2}):(\d{2})/);
-            if (m) {
-                tsBase = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]), Number(m[4]), Number(m[5])).getTime();
-            }
-        }
-    }
-
-    if (tsBase === null || Number.isNaN(tsBase)) return null;
-
-    const tsCorregido = tsBase + PRF_DESFASE_MINUTOS * 60000;
-    return {
-        texto: prfFormatearDesdeTs(tsCorregido),
-        ts: tsCorregido
-    };
-}
-
-function prfEsCero(valor) {
-    const limpio = String(valor ?? "").replace(/[\u00a0\u202f]/g, " ").trim();
-    return limpio === "" || /^0+([.,]0+)?$/.test(limpio);
-}
-
-function prfNormalizarValorCanal(valor) {
-    if (valor === null || valor === undefined) return "0";
-    const limpio = String(valor).replace(/[\u00a0\u202f]/g, " ").trim();
-    if (prfEsCero(limpio)) {
-        return "0";
-    }
-    return limpio;
-}
-
-function prfDetectarIntervalo(registros) {
-    if (!Array.isArray(registros) || registros.length < 2) return 15;
-    const conteo = new Map();
-    for (let i = 1; i < Math.min(registros.length, 120); i++) {
-        const diffMin = Math.round((registros[i].ts - registros[i - 1].ts) / 60000);
-        if (diffMin > 0 && diffMin <= 1440) {
-            conteo.set(diffMin, (conteo.get(diffMin) || 0) + 1);
-        }
-    }
-    let mejor = 15;
-    let maxFreq = 0;
-    for (const [min, freq] of conteo.entries()) {
-        if (freq > maxFreq) {
-            maxFreq = freq;
-            mejor = min;
-        }
-    }
-    return mejor;
-}
-
-function prfBuscarColumnaPorPatrones(normFila, patrones, columnasUsadas) {
-    for (const pat of patrones) {
-        const p = String(pat).toLowerCase();
-        const idx = normFila.findIndex((celda, cIdx) => !columnasUsadas.has(cIdx) && celda.includes(p));
-        if (idx >= 0) return idx;
-    }
-    return -1;
-}
-
-function prfFilaPareceMetcom(normFila) {
-    const tieneTensionCorriente =
-        normFila.some(c => c.includes(":32.25.") || c.includes(":52.25.") || c.includes(":72.25.") || c.includes("tensión") || c.includes("tension")) &&
-        normFila.some(c => c.includes(":31.25.") || c.includes(":51.25.") || c.includes(":71.25.") || c.includes("corriente"));
-    return tieneTensionCorriente;
-}
-
-function prfParsearPorConfig(filasMatriz, config, libro) {
-    let filaHeaderIdx = -1;
-    let colFecha = -1;
-    let colsCanales = [];
-
-    const fechaPatrones = Array.isArray(config.obisFecha) ? config.obisFecha : [config.obisFecha];
-    const tieneHojaMetcom = Boolean(libro && (libro.Sheets["Datos Perfil"] || libro.Sheets["Información General"] || libro.Sheets["Informacion General"]));
-
-    for (let r = 0; r < Math.min(filasMatriz.length, 15); r++) {
-        const fila = filasMatriz[r];
-        if (!Array.isArray(fila)) continue;
-
-        const norm = fila.map(c => String(c ?? "").replace(/[\u00a0\u202f]/g, " ").trim().toLowerCase());
-        const idxFecha = prfBuscarColumnaPorPatrones(norm, fechaPatrones, new Set());
-        if (idxFecha < 0) continue;
-
-        const esMetcomFila = prfFilaPareceMetcom(norm) || (tieneHojaMetcom && norm.length >= 11);
-
-        if (config.familia === "landys" && esMetcomFila) {
-            throw new Error("El archivo corresponde a METCOM. Selecciona METCOM en la marca del medidor.");
-        }
-
-        if (config.familia === "metcom" && !esMetcomFila && norm.length < 11) {
-            throw new Error("El archivo no corresponde a METCOM. Selecciona Landys ZMY o Landys ZMX.");
-        }
-
-        const usadas = new Set([idxFecha]);
-        const encontrados = [];
-        let ok = true;
-
-        for (const grupoPatrones of config.canalesPatterns) {
-            const idxCol = prfBuscarColumnaPorPatrones(norm, grupoPatrones, usadas);
-            if (idxCol < 0) {
-                ok = false;
-                break;
-            }
-            usadas.add(idxCol);
-            encontrados.push(idxCol);
-        }
-
-        if (ok) {
-            filaHeaderIdx = r;
-            colFecha = idxFecha;
-            colsCanales = encontrados;
-            break;
-        }
-    }
-
-    if (filaHeaderIdx === -1) {
-        if (config.familia === "metcom") {
-            throw new Error("El archivo no coincide con la estructura de METCOM (10 canales de energía, tensión y corriente).");
-        }
-        throw new Error(`El archivo no coincide con la estructura esperada de ${config.label}.`);
-    }
-
-    const extraidos = [];
-    for (let i = filaHeaderIdx + 1; i < filasMatriz.length; i++) {
-        const fila = filasMatriz[i];
-        if (!Array.isArray(fila)) continue;
-
-        const fechaInfo = prfParsearFechaNativo(fila[colFecha]);
-        if (!fechaInfo) continue;
-
-        const canalesVals = colsCanales.map(cIdx => prfNormalizarValorCanal(fila[cIdx]));
-        extraidos.push({
-            datetime: fechaInfo.texto,
-            ts: fechaInfo.ts,
-            canales: canalesVals,
-            faltante: false,
-            fueFaltante: false,
-            rellenoDiferenteCero: false,
-            editandoManual: false
-        });
-    }
-
-    return extraidos;
-}
-
-function prfConstruirSecuenciaConHuecos(registrosBase, intervaloMin, cantCanales) {
-    if (!registrosBase.length) return [];
-    const pasoMs = intervaloMin * 60000;
-    const resultado = [];
-
-    for (let i = 0; i < registrosBase.length; i++) {
-        const actual = registrosBase[i];
-        if (i > 0) {
-            const anteriorTs = resultado[resultado.length - 1].ts;
-            const diff = actual.ts - anteriorTs;
-            if (diff > pasoMs && diff % pasoMs === 0) {
-                const cantidadHuecos = Math.round(diff / pasoMs) - 1;
-                for (let h = 1; h <= cantidadHuecos; h++) {
-                    const tsHueco = anteriorTs + h * pasoMs;
-                    resultado.push({
-                        datetime: prfFormatearDesdeTs(tsHueco),
-                        ts: tsHueco,
-                        canales: Array.from({ length: cantCanales }, () => ""),
-                        faltante: true,
-                        fueFaltante: true,
-                        rellenoDiferenteCero: false,
-                        editandoManual: false
-                    });
-                }
-            }
-        }
-        resultado.push({
-            ...actual,
-            canales: [...actual.canales]
-        });
-    }
-
-    return resultado;
-}
-
-function prfRenderizarCabeceraTabla() {
-    const config = prfObtenerConfigActual();
-    const tr = document.getElementById("prfCabeceraTabla");
-    if (!tr) return;
-
-    const canalHeaders = config.canales.map(c => `<th>${prfEscaparHtml(c)}</th>`).join("");
-    tr.innerHTML = `
-        <th>#</th>
-        <th>NOINS</th>
-        <th>DATETIME</th>
-        <th>NOINTERVALS</th>
-        <th>FLAG</th>
-        <th>NUM_LOG</th>
-        ${canalHeaders}
-        <th>Estado</th>
-        <th>Edición</th>
-    `;
-}
-
-function prfSeleccionarHojaDatos(libro, config) {
-    if (config.familia === "metcom" && libro.Sheets["Datos Perfil"]) {
-        return { nombre: "Datos Perfil", hoja: libro.Sheets["Datos Perfil"] };
-    }
-    const primera = libro.SheetNames[0];
-    return { nombre: primera, hoja: libro.Sheets[primera] };
-}
-
-function prfConfigurarLimitesCalendario() {
-    const inputCal = document.getElementById("prfInputFechaFiltro");
-    if (!inputCal) return;
-
-    if (!prfFilas.length) {
-        inputCal.removeAttribute("min");
-        inputCal.removeAttribute("max");
-        inputCal.value = "";
-        prfFiltroFechaTexto = "";
-        return;
-    }
-
-    inputCal.min = prfFormatearInputDate(prfFilas[0].ts);
-    inputCal.max = prfFormatearInputDate(prfFilas[prfFilas.length - 1].ts);
-}
-
-async function prfProcesarArchivo(archivo) {
-    if (!archivo) return;
-
-    if (typeof XLSX === "undefined") {
-        prfMostrarAviso("No se cargó la librería XLSX.");
-        return;
-    }
-
-    const nombreLower = archivo.name.toLowerCase();
-    if (!nombreLower.endsWith(".xlsx") && !nombreLower.endsWith(".xls")) {
-        prfMostrarAviso("Selecciona un archivo de Excel válido (.xlsx o .xls).");
-        return;
-    }
-
-    try {
-        const config = prfObtenerConfigActual();
-        prfRenderizarCabeceraTabla();
-
-        const buffer = await archivo.arrayBuffer();
-        const libro = XLSX.read(buffer, { type: "array", raw: false });
-        if (!libro.SheetNames.length) {
-            prfMostrarAviso("El archivo Excel no tiene hojas.");
-            return;
-        }
-
-        const { nombre: nombreHoja, hoja } = prfSeleccionarHojaDatos(libro, config);
-        const filasMatriz = XLSX.utils.sheet_to_json(hoja, { header: 1, defval: "", raw: false });
-
-        const base = prfParsearPorConfig(filasMatriz, config, libro);
-
-        if (!base.length) {
-            prfMostrarAviso("No se encontraron registros en el archivo.");
-            return;
-        }
-
-        prfNombreArchivoOrigen = archivo.name;
-        prfIntervaloActual = prfDetectarIntervalo(base);
-        _prfIndiceCicloNoCero = 0;
-
-        const medidorDetectado = prfExtraerNumeroMedidor(archivo.name, nombreHoja, libro);
-        const inputNoins = document.getElementById("prfInputNoins");
-        if (medidorDetectado) {
-            prfNoinsActual = medidorDetectado;
-            if (inputNoins) inputNoins.value = medidorDetectado;
-        } else {
-            prfNoinsActual = inputNoins ? inputNoins.value.replace(/\D+/g, "").trim() : "";
-            if (inputNoins) inputNoins.value = prfNoinsActual;
-        }
-
-        const inputNombre = document.getElementById("prfInputNombreArchivo");
-        if (!prfNombreArchivoPersonalizado) {
-            prfNombreSalidaActual = prfNoinsActual || "reporte_prf";
-            if (inputNombre) inputNombre.value = prfNombreSalidaActual;
-        } else if (!prfNombreSalidaActual && prfNoinsActual) {
-            prfNombreSalidaActual = prfNoinsActual;
-            if (inputNombre) inputNombre.value = prfNombreSalidaActual;
-        }
-
-        prfFilas = prfConstruirSecuenciaConHuecos(base, prfIntervaloActual, config.canales.length);
-        prfArchivoCargado = true;
-        prfMarcaActiva = document.getElementById("prfTipoMedidor")?.value || prfMarcaActiva;
-
-        prfConfigurarLimitesCalendario();
-        prfActualizarVista();
-
-        const faltantes = prfContarFaltantes();
-        if (faltantes > 0) {
-            prfMostrarAviso(`${config.label}: se detectaron ${faltantes} intervalo(s) faltante(s).`);
-        } else {
-            prfMostrarAviso(`${config.label} procesado: ${prfFilas.length} intervalos (${prfIntervaloActual} min).`);
-        }
-    } catch (err) {
-        console.error(err);
-        prfMostrarAviso(err.message || "Error al procesar el archivo Excel.");
-    }
-}
-
-function prfObtenerNombreArchivoLimpio() {
-    const base = String(prfNombreSalidaActual || prfNoinsActual || "reporte_prf")
+function prfSanitizarNombreBase(nombre) {
+    const limpio = String(nombre ?? "")
         .replace(/\.csv$/i, "")
         .replace(/[\\/:*?"<>|]+/g, "_")
         .trim();
-    return `${base || "reporte_prf"}.csv`;
+    return limpio;
 }
 
-function prfActualizarNoinsManual(valor) {
-    const soloNumeros = String(valor ?? "").replace(/\D+/g, "");
-    const inputNoins = document.getElementById("prfInputNoins");
-    if (inputNoins && inputNoins.value !== soloNumeros) {
-        inputNoins.value = soloNumeros;
-    }
+function prfObtenerNombreArchivoFinal() {
+    const inputEl = document.getElementById("prfInputNombreArchivo");
+    const manual = inputEl ? prfSanitizarNombreBase(inputEl.value) : "";
+    if (manual) return `${manual}.csv`;
 
-    prfNoinsActual = soloNumeros;
-    if (!prfNombreArchivoPersonalizado) {
-        prfNombreSalidaActual = prfNoinsActual || "reporte_prf";
-        const inputNombre = document.getElementById("prfInputNombreArchivo");
-        if (inputNombre) inputNombre.value = prfNoinsActual;
-    }
-    if (prfArchivoCargado) {
-        prfActualizarAuditoria();
-        prfRenderizarPreview();
-    }
+    const porDefecto = prfSanitizarNombreBase(prfNoinsActual) || "salida_prf";
+    return `${porDefecto}.csv`;
 }
 
 function prfActualizarNombreArchivo(valor) {
-    const limpio = String(valor ?? "").replace(/\.csv$/i, "").trim();
-    prfNombreSalidaActual = limpio;
-    prfNombreArchivoPersonalizado = limpio !== "" && limpio !== prfNoinsActual;
-    if (prfArchivoCargado) {
-        prfActualizarAuditoria();
+    const limpio = prfSanitizarNombreBase(valor);
+    prfNombreArchivoPersonalizado = Boolean(limpio);
+    prfNombreSalidaActual = limpio ? `${limpio}.csv` : `${prfSanitizarNombreBase(prfNoinsActual) || "salida_prf"}.csv`;
+}
+
+function prfSincronizarInputNombreArchivo() {
+    const inputEl = document.getElementById("prfInputNombreArchivo");
+    if (!inputEl) return;
+
+    if (!prfNombreArchivoPersonalizado) {
+        inputEl.value = "";
+        inputEl.placeholder = prfNoinsActual ? `Por defecto ${prfNoinsActual}` : "Por defecto No. Medidor";
     }
+    prfNombreSalidaActual = prfObtenerNombreArchivoFinal();
 }
 
 function prfCambiarTipoMedidor() {
-    const sel = document.getElementById("prfTipoMedidor");
-    const nuevaMarca = sel ? sel.value : "landys_zmy";
+    const select = document.getElementById("prfTipoMedidor");
+    const nuevaMarca = select ? select.value : "landys_zmy";
+    const configNueva = PRF_CONFIG_MEDIDORES[nuevaMarca] || PRF_CONFIG_MEDIDORES.landys_zmy;
 
-    if (prfArchivoCargado && nuevaMarca !== prfMarcaActiva) {
-        const marcaAnterior = prfMarcaActiva;
-        const nombreNueva = PRF_CONFIG_MEDIDORES[nuevaMarca]?.label || nuevaMarca;
-
-        if (sel) sel.value = marcaAnterior;
-
+    if (prfArchivoCargado && prfFilas.length > 0 && nuevaMarca !== prfMarcaActiva) {
+        const configAnterior = PRF_CONFIG_MEDIDORES[prfMarcaActiva] || PRF_CONFIG_MEDIDORES.landys_zmy;
         prfAbrirModal({
             badge: "Cambio de marca",
-            titulo: "Si cambias la marca se perderá lo que has hecho",
-            mensaje: `Ya tienes un archivo cargado. Si cambias a ${nombreNueva}, se borrarán los datos y rellenos actuales para cargar el nuevo tipo de medidor. ¿Deseas continuar?`,
+            titulo: "Cambiar marca del medidor",
+            mensaje: `Estás cambiando de ${configAnterior.label} a ${configNueva.label}. Si continúas, se limpiará el archivo actual y los cambios no guardados. ¿Deseas continuar?`,
             onAceptar: () => {
-                if (sel) sel.value = nuevaMarca;
                 prfMarcaActiva = nuevaMarca;
-                prfEjecutarLimpiarTodo();
+                prfLimpiarEstadoSinConfirmar();
+                prfRenderizarCabeceraTabla();
+                prfRenderizarPreview();
+                prfMostrarAviso(`Marca cambiada a ${configNueva.label}. Carga el nuevo archivo.`);
             },
             onCancelar: () => {
-                if (sel) sel.value = marcaAnterior;
+                if (select) select.value = prfMarcaActiva;
             }
         });
         return;
@@ -762,431 +545,970 @@ function prfCambiarTipoMedidor() {
     prfRenderizarPreview();
 }
 
-function prfCambiarFiltroEstado(estado) {
-    prfFiltroEstado = estado || "todos";
-    document.querySelectorAll(".prf-chip-btn[data-filtro]").forEach(btn => {
-        btn.classList.toggle("is-active", btn.dataset.filtro === prfFiltroEstado);
-    });
+function prfActualizarNoinsManual(valor) {
+    const soloNumeros = String(valor ?? "").replace(/\D+/g, "").trim();
+    const inputEl = document.getElementById("prfInputNoins");
+    if (inputEl && inputEl.value !== soloNumeros) {
+        inputEl.value = soloNumeros;
+    }
+
+    prfNoinsActual = soloNumeros;
+    for (const fila of prfFilas) {
+        fila.noins = prfNoinsActual;
+    }
+
+    prfSincronizarInputNombreArchivo();
     prfRenderizarPreview();
 }
 
-function prfCambiarFechaFiltro(valorIso) {
-    if (!valorIso) {
-        prfFiltroFechaTexto = "";
-        prfRenderizarPreview();
-        return;
-    }
-    const partes = String(valorIso).split("-");
-    if (partes.length === 3) {
-        const [yyyy, mm, dd] = partes;
-        prfFiltroFechaTexto = `${dd}/${mm}/${yyyy}`;
-    } else {
-        prfFiltroFechaTexto = "";
-    }
-    prfRenderizarPreview();
+function prfRenderizarCabeceraTabla() {
+    const config = prfObtenerConfigActual();
+    const tr = document.getElementById("prfCabeceraTabla");
+    if (!tr) return;
+
+    const cols = ["#", "Estado", "NOINS", "DATETIME", "NOINTERVALS", "FLAG", "NUM_LOG", ...config.canales];
+    tr.innerHTML = cols.map(c => `<th>${prfEscaparHtml(c)}</th>`).join("");
 }
 
-function prfResetearFiltrosTabla() {
-    prfFiltroEstado = "todos";
-    prfFiltroFechaTexto = "";
+function prfParsearFechaExcel(valor) {
+    if (valor === null || valor === undefined || valor === "") return null;
 
-    const inputFecha = document.getElementById("prfInputFechaFiltro");
-    if (inputFecha) inputFecha.value = "";
+    if (valor instanceof Date && !isNaN(valor.getTime())) {
+        return new Date(valor.getFullYear(), valor.getMonth(), valor.getDate(), valor.getHours(), valor.getMinutes(), valor.getSeconds());
+    }
 
-    document.querySelectorAll(".prf-chip-btn[data-filtro]").forEach(btn => {
-        btn.classList.toggle("is-active", btn.dataset.filtro === "todos");
+    if (typeof valor === "number" && Number.isFinite(valor)) {
+        const parsed = XLSX.SSF.parse_date_code(valor);
+        if (parsed && parsed.y && parsed.m && parsed.d) {
+            return new Date(
+                parsed.y,
+                parsed.m - 1,
+                parsed.d,
+                parsed.H || 0,
+                parsed.M || 0,
+                Math.floor(parsed.S || 0)
+            );
+        }
+    }
+
+    const txt = String(valor).replace(/[\u00a0\u202f]/g, " ").trim();
+    if (!txt) return null;
+
+    let m = txt.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?(?:\s*(AM|PM|a\.\s*m\.|p\.\s*m\.))?$/i);
+    if (m) {
+        const dia = parseInt(m[1], 10);
+        const mes = parseInt(m[2], 10) - 1;
+        const anio = parseInt(m[3], 10);
+        let hora = m[4] ? parseInt(m[4], 10) : 0;
+        const min = m[5] ? parseInt(m[5], 10) : 0;
+        const seg = m[6] ? parseInt(m[6], 10) : 0;
+        const mer = (m[7] || "").toLowerCase().replace(/[\s.]+/g, "");
+
+        if (mer === "pm" && hora < 12) hora += 12;
+        if (mer === "am" && hora === 12) hora = 0;
+
+        const dt = new Date(anio, mes, dia, hora, min, seg);
+        return isNaN(dt.getTime()) ? null : dt;
+    }
+
+    m = txt.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})(?:[T\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+    if (m) {
+        const anio = parseInt(m[1], 10);
+        const mes = parseInt(m[2], 10) - 1;
+        const dia = parseInt(m[3], 10);
+        const hora = m[4] ? parseInt(m[4], 10) : 0;
+        const min = m[5] ? parseInt(m[5], 10) : 0;
+        const seg = m[6] ? parseInt(m[6], 10) : 0;
+        const dt = new Date(anio, mes, dia, hora, min, seg);
+        return isNaN(dt.getTime()) ? null : dt;
+    }
+
+    const fallback = new Date(txt);
+    return isNaN(fallback.getTime()) ? null : fallback;
+}
+
+function prfFormatearFechaSalida(fecha) {
+    const pad = n => String(n).padStart(2, "0");
+    const dia = pad(fecha.getDate());
+    const mes = pad(fecha.getMonth() + 1);
+    const anio = fecha.getFullYear();
+    const hora = pad(fecha.getHours());
+    const min = pad(fecha.getMinutes());
+    return `${dia}/${mes}/${anio} ${hora}:${min}`;
+}
+
+function prfFormatearFechaFiltroDesdeDate(fecha) {
+    const pad = n => String(n).padStart(2, "0");
+    return `${pad(fecha.getDate())}/${pad(fecha.getMonth() + 1)}/${fecha.getFullYear()}`;
+}
+
+function prfFormatearFechaFiltroDesdeIso(isoStr) {
+    const m = String(isoStr || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return "";
+    return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+function prfLimpiarValorNumerico(val) {
+    if (val === null || val === undefined || val === "") return "0";
+    if (typeof val === "number") {
+        if (!Number.isFinite(val)) return "0";
+        return String(val);
+    }
+
+    let txt = String(val).replace(/[\u00a0\u202f]/g, " ").trim();
+    if (!txt) return "0";
+
+    if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(txt)) {
+        txt = txt.replace(/\./g, "").replace(",", ".");
+    } else if (/^-?\d+,\d+$/.test(txt)) {
+        txt = txt.replace(",", ".");
+    } else if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(txt)) {
+        txt = txt.replace(/,/g, "");
+    }
+
+    const num = Number(txt);
+    if (Number.isFinite(num)) {
+        return String(num);
+    }
+
+    const limpio = txt.replace(/[^\d.-]/g, "");
+    return limpio || "0";
+}
+
+function prfEsValorCero(val) {
+    const txt = String(val ?? "").trim();
+    if (txt === "" || txt === "-") return false;
+    const num = Number(txt.replace(",", "."));
+    return Number.isFinite(num) && num === 0;
+}
+
+function prfDetectarEncabezados(matriz, config) {
+    let idxFilaEncabezado = -1;
+    let colFecha = -1;
+    const colsCanales = new Array(config.canales.length).fill(-1);
+
+    const maxScan = Math.min(matriz.length, 40);
+    for (let r = 0; r < maxScan; r++) {
+        const fila = matriz[r];
+        if (!Array.isArray(fila)) continue;
+
+        const celdasNorm = fila.map(c => String(c ?? "").replace(/[\u00a0\u202f\r\n]+/g, " ").trim().toLowerCase());
+
+        let fechaFound = -1;
+        celdasNorm.forEach((c, idx) => {
+            if (fechaFound === -1 && (config.obisFecha.some(ob => c.includes(ob)) || c.includes("fecha") || c.includes("date") || c.includes("time") || c.includes("timestamp"))) {
+                fechaFound = idx;
+            }
+        });
+
+        const canalFound = new Array(config.canales.length).fill(-1);
+        let coincidenciasCanales = 0;
+
+        config.canalesPatterns.forEach((patterns, cIdx) => {
+            for (let colIdx = 0; colIdx < celdasNorm.length; colIdx++) {
+                if (canalFound[cIdx] !== -1) break;
+                const cell = celdasNorm[colIdx];
+                if (!cell) continue;
+                if (patterns.some(pat => cell.includes(pat))) {
+                    canalFound[cIdx] = colIdx;
+                    coincidenciasCanales++;
+                }
+            }
+        });
+
+        if (fechaFound !== -1 && coincidenciasCanales >= 1) {
+            idxFilaEncabezado = r;
+            colFecha = fechaFound;
+            for (let i = 0; i < canalFound.length; i++) {
+                colsCanales[i] = canalFound[i];
+            }
+            break;
+        }
+    }
+
+    return { idxFilaEncabezado, colFecha, colsCanales };
+}
+
+function prfDetectarEstructuraSinEncabezado(matriz, config) {
+    for (let r = 0; r < matriz.length; r++) {
+        const fila = matriz[r];
+        if (!Array.isArray(fila)) continue;
+
+        let colFecha = -1;
+        for (let c = 0; c < fila.length; c++) {
+            if (prfParsearFechaExcel(fila[c])) {
+                colFecha = c;
+                break;
+            }
+        }
+
+        if (colFecha !== -1) {
+            const colsCanales = [];
+            for (let i = 0; i < config.canales.length; i++) {
+                const candidateCol = colFecha + 1 + i;
+                colsCanales.push(candidateCol < fila.length ? candidateCol : -1);
+            }
+            return { idxFilaInicio: r, colFecha, colsCanales };
+        }
+    }
+
+    return { idxFilaInicio: -1, colFecha: -1, colsCanales: [] };
+}
+
+function prfDetectarIntervaloMinutos(filasOrdenadas) {
+    if (!Array.isArray(filasOrdenadas) || filasOrdenadas.length < 2) {
+        return 15;
+    }
+
+    const conteoDiffs = new Map();
+    for (let i = 1; i < filasOrdenadas.length; i++) {
+        const diffMin = Math.round((filasOrdenadas[i].fechaAjustada.getTime() - filasOrdenadas[i - 1].fechaAjustada.getTime()) / 60000);
+        if (diffMin > 0 && diffMin <= 1440) {
+            conteoDiffs.set(diffMin, (conteoDiffs.get(diffMin) || 0) + 1);
+        }
+    }
+
+    if (conteoDiffs.size === 0) return 15;
+
+    let mejorDiff = 15;
+    let mejorCount = -1;
+    for (const [diff, count] of conteoDiffs.entries()) {
+        if (count > mejorCount || (count === mejorCount && diff < mejorDiff)) {
+            mejorCount = count;
+            mejorDiff = diff;
+        }
+    }
+
+    return mejorDiff;
+}
+
+function prfExpandirConFaltantes(filasBase, intervaloMin, noins, config) {
+    if (!Array.isArray(filasBase) || filasBase.length === 0) return [];
+
+    const ordenadas = [...filasBase].sort((a, b) => a.fechaAjustada.getTime() - b.fechaAjustada.getTime());
+    const pasoMs = intervaloMin * 60 * 1000;
+    const porTimestamp = new Map();
+
+    for (const f of ordenadas) {
+        const ts = f.fechaAjustada.getTime();
+        if (!porTimestamp.has(ts)) {
+            porTimestamp.set(ts, {
+                ...f,
+                esFaltante: false,
+                rellenadoManual: false,
+                rellenadoAutomatico: false
+            });
+        }
+    }
+
+    const inicioTs = ordenadas[0].fechaAjustada.getTime();
+    const finTs = ordenadas[ordenadas.length - 1].fechaAjustada.getTime();
+    const totalEsperados = Math.floor((finTs - inicioTs) / pasoMs) + 1;
+
+    if (totalEsperados > 250000) {
+        prfMostrarAviso("El rango de fechas es muy amplio para expandir intervalos faltantes.");
+        return ordenadas.map(f => ({
+            ...f,
+            esFaltante: false,
+            rellenadoManual: false,
+            rellenadoAutomatico: false
+        }));
+    }
+
+    const expandidas = [];
+    for (let ts = inicioTs; ts <= finTs; ts += pasoMs) {
+        const existente = porTimestamp.get(ts);
+        if (existente) {
+            expandidas.push(existente);
+        } else {
+            const dt = new Date(ts);
+            expandidas.push({
+                noins,
+                fechaAjustada: dt,
+                fechaTexto: prfFormatearFechaSalida(dt),
+                nointervals: String(intervaloMin),
+                flag: "0",
+                numLog: "1",
+                canales: config.canales.map(() => ""),
+                esFaltante: true,
+                rellenadoManual: false,
+                rellenadoAutomatico: false
+            });
+        }
+    }
+
+    return expandidas;
+}
+
+function prfFilaEstaRellenada(fila) {
+    if (!fila || !fila.esFaltante) return false;
+    return fila.canales.some(v => String(v ?? "").trim() !== "");
+}
+
+function prfFilaTieneRellenoNoCero(fila) {
+    if (!prfFilaEstaRellenada(fila)) return false;
+    return fila.canales.some(v => {
+        const txt = String(v ?? "").trim();
+        return txt !== "" && !prfEsValorCero(txt);
     });
-    prfRenderizarPreview();
+}
+
+function prfFilaEsFaltantePendiente(fila) {
+    return Boolean(fila && fila.esFaltante && !prfFilaEstaRellenada(fila));
+}
+
+function prfContarEstadisticas() {
+    let faltantesPendientes = 0;
+    let rellenados = 0;
+    let rellenoNoCero = 0;
+
+    for (const f of prfFilas) {
+        if (prfFilaEsFaltantePendiente(f)) {
+            faltantesPendientes++;
+        } else if (prfFilaEstaRellenada(f)) {
+            rellenados++;
+            if (prfFilaTieneRellenoNoCero(f)) {
+                rellenoNoCero++;
+            }
+        }
+    }
+
+    return {
+        total: prfFilas.length,
+        faltantesPendientes,
+        rellenados,
+        rellenoNoCero
+    };
 }
 
 function prfActualizarContadoresFiltro() {
-    const total = prfFilas.length;
-    const faltantes = prfFilas.filter(f => f.faltante).length;
-    const rellenados = prfFilas.filter(f => !f.faltante && f.fueFaltante).length;
-    const noCero = prfFilas.filter(f => !f.faltante && f.fueFaltante && f.rellenoDiferenteCero).length;
+    const stats = prfContarEstadisticas();
 
     const elTodos = document.getElementById("prfCountTodos");
     const elFalt = document.getElementById("prfCountFaltantes");
     const elRell = document.getElementById("prfCountRellenados");
     const elNoCero = document.getElementById("prfCountNoCero");
 
-    if (elTodos) elTodos.textContent = String(total);
-    if (elFalt) elFalt.textContent = String(faltantes);
-    if (elRell) elRell.textContent = String(rellenados);
-    if (elNoCero) elNoCero.textContent = String(noCero);
+    if (elTodos) elTodos.textContent = String(stats.total);
+    if (elFalt) elFalt.textContent = String(stats.faltantesPendientes);
+    if (elRell) elRell.textContent = String(stats.rellenados);
+    if (elNoCero) elNoCero.textContent = String(stats.rellenoNoCero);
+
+    document.querySelectorAll(".prf-chip-btn[data-filtro]").forEach(btn => {
+        const modo = btn.getAttribute("data-filtro");
+        btn.classList.toggle("is-active", modo === prfFiltroEstado);
+    });
+}
+
+function prfConfigurarLimitesCalendario() {
+    const inputFecha = document.getElementById("prfInputFechaFiltro");
+    if (!inputFecha) return;
+
+    if (!prfFilas.length) {
+        inputFecha.removeAttribute("min");
+        inputFecha.removeAttribute("max");
+        return;
+    }
+
+    const toIsoDate = (dt) => {
+        const pad = n => String(n).padStart(2, "0");
+        return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+    };
+
+    const minIso = toIsoDate(prfFilas[0].fechaAjustada);
+    const maxIso = toIsoDate(prfFilas[prfFilas.length - 1].fechaAjustada);
+
+    inputFecha.min = minIso;
+    inputFecha.max = maxIso;
+
+    if (inputFecha.value) {
+        if (inputFecha.value < minIso) inputFecha.value = minIso;
+        if (inputFecha.value > maxIso) inputFecha.value = maxIso;
+        prfFiltroFechaTexto = prfFormatearFechaFiltroDesdeIso(inputFecha.value);
+    }
+}
+
+function prfCambiarFiltroEstado(nuevoEstado) {
+    prfFiltroEstado = nuevoEstado || "todos";
+    if (prfFiltroEstado !== "no_cero") {
+        _prfIndiceCicloNoCero = 0;
+    }
+    prfActualizarContadoresFiltro();
+    prfRenderizarPreview();
+}
+
+function prfCambiarFechaFiltro(valorIso) {
+    const inputFecha = document.getElementById("prfInputFechaFiltro");
+    if (!valorIso) {
+        prfFiltroFechaTexto = "";
+        prfRenderizarPreview();
+        return;
+    }
+
+    let fechaAjustadaIso = valorIso;
+    if (inputFecha?.min && fechaAjustadaIso < inputFecha.min) {
+        fechaAjustadaIso = inputFecha.min;
+    }
+    if (inputFecha?.max && fechaAjustadaIso > inputFecha.max) {
+        fechaAjustadaIso = inputFecha.max;
+    }
+
+    if (inputFecha && inputFecha.value !== fechaAjustadaIso) {
+        inputFecha.value = fechaAjustadaIso;
+    }
+
+    prfFiltroFechaTexto = prfFormatearFechaFiltroDesdeIso(fechaAjustadaIso);
+    prfRenderizarPreview();
+}
+
+function prfResetearFiltrosTabla() {
+    prfFiltroEstado = "todos";
+    prfFiltroFechaTexto = "";
+    _prfIndiceCicloNoCero = 0;
+
+    const inputFecha = document.getElementById("prfInputFechaFiltro");
+    if (inputFecha) inputFecha.value = "";
+
+    prfActualizarContadoresFiltro();
+    prfRenderizarPreview();
 }
 
 function prfFilaCumpleFiltros(fila) {
-    if (prfFiltroEstado === "faltantes" && !fila.faltante) return false;
-    if (prfFiltroEstado === "rellenados" && (fila.faltante || !fila.fueFaltante)) return false;
-    if (prfFiltroEstado === "no_cero" && (fila.faltante || !fila.fueFaltante || !fila.rellenoDiferenteCero)) return false;
-
-    if (prfFiltroFechaTexto && !fila.datetime.startsWith(prfFiltroFechaTexto)) {
+    if (prfFiltroEstado === "faltantes" && !prfFilaEsFaltantePendiente(fila)) {
         return false;
+    }
+    if (prfFiltroEstado === "rellenados" && !prfFilaEstaRellenada(fila)) {
+        return false;
+    }
+    if (prfFiltroEstado === "no_cero" && !prfFilaTieneRellenoNoCero(fila)) {
+        return false;
+    }
+
+    if (prfFiltroFechaTexto) {
+        const fechaFila = String(fila.fechaTexto || "").slice(0, 10);
+        if (fechaFila !== prfFiltroFechaTexto) {
+            return false;
+        }
     }
 
     return true;
 }
 
-function prfContarFaltantes() {
-    return prfFilas.filter(f => f.faltante).length;
-}
+function prfActualizarResumen() {
+    const config = prfObtenerConfigActual();
+    const panelResumen = document.getElementById("prfPanelResumen");
+    const badge = document.getElementById("prfEstadoBadge");
 
-function prfContarRellenosNoCero() {
-    return prfFilas.filter(f => f.fueFaltante && !f.faltante && f.rellenoDiferenteCero).length;
-}
-
-function prfSolicitarRellenarAutomaticoConCero() {
-    const faltantes = prfContarFaltantes();
-    if (!prfFilas.length || faltantes === 0) return;
-
-    prfAbrirModal({
-        badge: "Relleno automático",
-        titulo: "Confirmar relleno automático con 0",
-        mensaje: `¿Deseas rellenar automáticamente ${faltantes} ${faltantes === 1 ? "intervalo faltante" : "intervalos faltantes"} con 0 en todos los canales?`,
-        onAceptar: () => prfRellenarAutomaticoConCero()
-    });
-}
-
-function prfRellenarAutomaticoConCero() {
-    if (!prfFilas.length) return;
-    let rellenados = 0;
-    prfFilas = prfFilas.map(f => {
-        if (f.faltante) {
-            rellenados++;
-            return {
-                ...f,
-                canales: f.canales.map(() => "0"),
-                faltante: false,
-                fueFaltante: true,
-                rellenoDiferenteCero: false,
-                editandoManual: false
-            };
-        }
-        return f;
-    });
-
-    prfActualizarVista();
-    prfMostrarAviso(`Se rellenaron ${rellenados} intervalo(s) automáticamente con 0.`);
-}
-
-function prfAlternarEdicionManual(idx) {
-    const fila = prfFilas[idx];
-    if (!fila || !fila.fueFaltante) return;
-    fila.editandoManual = !fila.editandoManual;
-    prfRenderizarPreview();
-}
-
-function prfAplicarValoresManuales(idx, nuevosValores, tieneNoCero) {
-    const fila = prfFilas[idx];
-    if (!fila) return;
-
-    fila.canales = nuevosValores.map(v => prfNormalizarValorCanal(v));
-    fila.faltante = false;
-    fila.fueFaltante = true;
-    fila.rellenoDiferenteCero = Boolean(tieneNoCero);
-    fila.editandoManual = false;
-
-    prfActualizarVista();
-    prfMostrarAviso(`Intervalo ${fila.datetime} guardado.`);
-}
-
-function prfGuardarEdicionManual(idx) {
-    const fila = prfFilas[idx];
-    if (!fila || !fila.fueFaltante) return;
-
-    const rawVals = fila.canales.map((_, cIdx) => {
-        const el = document.getElementById(`prf-m-${idx}-${cIdx}`);
-        return el ? el.value : "0";
-    });
-
-    const noCeros = rawVals
-        .map(v => String(v).replace(/[\u00a0\u202f]/g, " ").trim())
-        .filter(v => !prfEsCero(v));
-
-    if (noCeros.length > 0) {
-        prfAbrirModal({
-            badge: "Valor distinto de 0",
-            titulo: "Confirmar valor manual distinto de 0",
-            mensaje: `Vas a guardar valores distintos de 0 (${noCeros.join(", ")}) para el intervalo ${fila.datetime}. ¿Deseas continuar?`,
-            onAceptar: () => prfAplicarValoresManuales(idx, rawVals, true)
-        });
+    if (!prfArchivoCargado || prfFilas.length === 0) {
+        if (panelResumen) panelResumen.hidden = true;
+        if (badge) badge.textContent = "Sin archivo cargado";
         return;
     }
 
-    prfAplicarValoresManuales(idx, rawVals, false);
+    if (panelResumen) panelResumen.hidden = prfModoActual !== "excel";
+    if (badge) badge.textContent = `${config.label} · ${prfFilas.length} intervalos`;
+
+    const stats = prfContarEstadisticas();
+
+    const elArchivo = document.getElementById("prfStatArchivo");
+    const elFilas = document.getElementById("prfStatFilas");
+    const elIntervalo = document.getElementById("prfStatIntervalo");
+    const elRango = document.getElementById("prfStatRango");
+    const elFaltantes = document.getElementById("prfStatFaltantes");
+
+    if (elArchivo) elArchivo.textContent = `Archivo: ${prfNombreArchivoOrigen || "—"}`;
+    if (elFilas) elFilas.textContent = `Registros: ${stats.total}`;
+    if (elIntervalo) elIntervalo.textContent = `Intervalo: ${prfIntervaloActual} min`;
+    if (elRango) {
+        const ini = prfFilas[0]?.fechaTexto || "—";
+        const fin = prfFilas[prfFilas.length - 1]?.fechaTexto || "—";
+        elRango.textContent = `Rango: ${ini} → ${fin}`;
+    }
+    if (elFaltantes) {
+        elFaltantes.textContent = `Faltantes: ${stats.faltantesPendientes}`;
+    }
+
+    const alertaFalt = document.getElementById("prfAlertaFaltantes");
+    const textoFalt = document.getElementById("prfTextoFaltantes");
+    if (alertaFalt && textoFalt) {
+        if (stats.faltantesPendientes > 0) {
+            textoFalt.textContent = `Se detectaron ${stats.faltantesPendientes} intervalos faltantes en la serie (resaltados en rojo).`;
+            alertaFalt.hidden = false;
+        } else {
+            alertaFalt.hidden = true;
+        }
+    }
+
+    const alertaNoCero = document.getElementById("prfAlertaNoCero");
+    const textoNoCero = document.getElementById("prfTextoNoCero");
+    if (alertaNoCero && textoNoCero) {
+        if (stats.rellenoNoCero > 0) {
+            textoNoCero.textContent = `Atención: hay ${stats.rellenoNoCero} ${stats.rellenoNoCero === 1 ? "fila rellenada" : "filas rellenadas"} con valores distintos de 0.`;
+            alertaNoCero.hidden = false;
+        } else {
+            alertaNoCero.hidden = true;
+        }
+    }
+
+    prfActualizarContadoresFiltro();
+    prfConfigurarLimitesCalendario();
+}
+
+async function prfProcesarArchivo(archivo) {
+    if (!archivo) return;
+
+    if (typeof XLSX === "undefined") {
+        prfMostrarAviso("No se cargó la librería XLSX para leer archivos Excel.");
+        return;
+    }
+
+    const nombreLower = String(archivo.name || "").toLowerCase();
+    if (!nombreLower.endsWith(".xlsx") && !nombreLower.endsWith(".xls")) {
+        prfMostrarAviso("Selecciona un archivo de Excel válido (.xlsx o .xls).");
+        return;
+    }
+
+    const config = prfObtenerConfigActual();
+
+    try {
+        const buffer = await archivo.arrayBuffer();
+        const libro = XLSX.read(buffer, { type: "array", cellDates: true });
+
+        if (!libro.SheetNames || libro.SheetNames.length === 0) {
+            prfMostrarAviso("El archivo Excel no contiene hojas.");
+            return;
+        }
+
+        let elegida = null;
+        for (const nombreHoja of libro.SheetNames) {
+            const hoja = libro.Sheets[nombreHoja];
+            const matriz = XLSX.utils.sheet_to_json(hoja, { header: 1, defval: "", raw: true });
+            if (!Array.isArray(matriz) || matriz.length === 0) continue;
+
+            const detConEnc = prfDetectarEncabezados(matriz, config);
+            if (detConEnc.idxFilaEncabezado !== -1 && detConEnc.colFecha !== -1) {
+                elegida = {
+                    nombreHoja,
+                    matriz,
+                    idxInicioDatos: detConEnc.idxFilaEncabezado + 1,
+                    colFecha: detConEnc.colFecha,
+                    colsCanales: detConEnc.colsCanales
+                };
+                break;
+            }
+
+            const detSinEnc = prfDetectarEstructuraSinEncabezado(matriz, config);
+            if (detSinEnc.idxFilaInicio !== -1 && detSinEnc.colFecha !== -1) {
+                elegida = {
+                    nombreHoja,
+                    matriz,
+                    idxInicioDatos: detSinEnc.idxFilaInicio,
+                    colFecha: detSinEnc.colFecha,
+                    colsCanales: detSinEnc.colsCanales
+                };
+                break;
+            }
+        }
+
+        if (!elegida) {
+            prfMostrarAviso(`No se encontraron columnas de fecha/canales compatibles con ${config.label}.`);
+            return;
+        }
+
+        const noinsDetectado = prfExtraerNumeroMedidor(archivo.name, elegida.nombreHoja, libro);
+        const inputNoinsEl = document.getElementById("prfInputNoins");
+
+        if (noinsDetectado) {
+            prfNoinsActual = noinsDetectado;
+            if (inputNoinsEl) inputNoinsEl.value = noinsDetectado;
+        } else {
+            const manualActual = inputNoinsEl ? inputNoinsEl.value.replace(/\D+/g, "").trim() : "";
+            prfNoinsActual = manualActual;
+        }
+
+        prfNombreArchivoOrigen = archivo.name;
+        prfSincronizarInputNombreArchivo();
+
+        const filasBase = [];
+        for (let r = elegida.idxInicioDatos; r < elegida.matriz.length; r++) {
+            const fila = elegida.matriz[r];
+            if (!Array.isArray(fila)) continue;
+
+            const fechaOriginal = prfParsearFechaExcel(fila[elegida.colFecha]);
+            if (!fechaOriginal) continue;
+
+            const fechaAjustada = new Date(fechaOriginal.getTime() + PRF_DESFASE_MINUTOS * 60000);
+
+            const valoresCanales = elegida.colsCanales.map(colIdx => {
+                if (colIdx === -1 || colIdx >= fila.length) return "0";
+                return prfLimpiarValorNumerico(fila[colIdx]);
+            });
+
+            filasBase.push({
+                noins: prfNoinsActual,
+                fechaAjustada,
+                fechaTexto: prfFormatearFechaSalida(fechaAjustada),
+                nointervals: "15",
+                flag: "0",
+                numLog: "1",
+                canales: valoresCanales
+            });
+        }
+
+        if (filasBase.length === 0) {
+            prfMostrarAviso("No se encontraron filas con fechas válidas en el archivo.");
+            return;
+        }
+
+        filasBase.sort((a, b) => a.fechaAjustada.getTime() - b.fechaAjustada.getTime());
+        prfIntervaloActual = prfDetectarIntervaloMinutos(filasBase);
+
+        for (const f of filasBase) {
+            f.nointervals = String(prfIntervaloActual);
+        }
+
+        prfFilas = prfExpandirConFaltantes(filasBase, prfIntervaloActual, prfNoinsActual, config);
+        prfArchivoCargado = true;
+        prfFiltroEstado = "todos";
+        prfFiltroFechaTexto = "";
+        _prfIndiceCicloNoCero = 0;
+
+        const inputFechaFiltro = document.getElementById("prfInputFechaFiltro");
+        if (inputFechaFiltro) inputFechaFiltro.value = "";
+
+        prfRenderizarCabeceraTabla();
+        prfActualizarResumen();
+        prfRenderizarPreview();
+
+        const stats = prfContarEstadisticas();
+        prfMostrarAviso(
+            `Cargados ${stats.total} intervalos (${config.label}, -15 min${stats.faltantesPendientes ? `, ${stats.faltantesPendientes} faltantes` : ""}).`
+        );
+    } catch (err) {
+        console.error("Error procesando Excel PRF:", err);
+        prfMostrarAviso("Ocurrió un error al leer el archivo Excel.");
+    } finally {
+        const input = document.getElementById("prfInputArchivo");
+        if (input) input.value = "";
+    }
+}
+
+function prfActualizarValorCanalFaltante(idxFila, idxCanal, nuevoValor) {
+    const fila = prfFilas[idxFila];
+    if (!fila || !fila.esFaltante) return;
+
+    const txt = String(nuevoValor ?? "").trim();
+    if (txt === "") {
+        fila.canales[idxCanal] = "";
+    } else {
+        fila.canales[idxCanal] = prfLimpiarValorNumerico(txt);
+    }
+
+    const tieneAlgunValor = fila.canales.some(v => String(v ?? "").trim() !== "");
+    fila.rellenadoManual = tieneAlgunValor;
+    if (!tieneAlgunValor) {
+        fila.rellenadoAutomatico = false;
+    }
+
+    prfActualizarResumen();
+    prfRenderizarPreview();
+}
+
+function prfRellenarFilaConCero(idxFila) {
+    const fila = prfFilas[idxFila];
+    if (!fila || !fila.esFaltante) return;
+
+    fila.canales = fila.canales.map(() => "0");
+    fila.rellenadoManual = true;
+    fila.rellenadoAutomatico = false;
+
+    prfActualizarResumen();
+    prfRenderizarPreview();
+    prfMostrarAviso(`Intervalo ${fila.fechaTexto} rellenado con 0.`);
+}
+
+function prfSolicitarRellenarAutomaticoConCero() {
+    const stats = prfContarEstadisticas();
+    if (stats.faltantesPendientes === 0) {
+        prfMostrarAviso("No hay intervalos faltantes pendientes por rellenar.");
+        return;
+    }
+
+    prfAbrirModal({
+        badge: "Relleno automático",
+        titulo: "Rellenar faltantes con 0",
+        mensaje: `Se rellenarán ${stats.faltantesPendientes} intervalos faltantes con valor 0 en todos los canales. ¿Deseas continuar?`,
+        onAceptar: () => {
+            for (const fila of prfFilas) {
+                if (prfFilaEsFaltantePendiente(fila)) {
+                    fila.canales = fila.canales.map(() => "0");
+                    fila.rellenadoAutomatico = true;
+                    fila.rellenadoManual = false;
+                }
+            }
+            prfActualizarResumen();
+            prfRenderizarPreview();
+            prfMostrarAviso(`Se rellenaron ${stats.faltantesPendientes} intervalos faltantes con 0.`);
+        }
+    });
 }
 
 function prfIrAPrimerFaltante() {
-    if (prfFiltroEstado !== "todos" && prfFiltroEstado !== "faltantes") {
-        prfCambiarFiltroEstado("faltantes");
+    const idx = prfFilas.findIndex(f => prfFilaEsFaltantePendiente(f));
+    if (idx === -1) {
+        prfMostrarAviso("No hay intervalos faltantes pendientes.");
+        return;
     }
-    const filaFaltante = document.querySelector("#prfTablaPreview tbody tr.prf-fila-faltante");
-    if (filaFaltante) {
-        filaFaltante.scrollIntoView({ behavior: "smooth", block: "center" });
-    } else {
-        prfMostrarAviso("No hay intervalos faltantes resaltados.");
+
+    if (prfFiltroEstado !== "todos" && prfFiltroEstado !== "faltantes") {
+        prfFiltroEstado = "todos";
+        prfActualizarContadoresFiltro();
+        prfRenderizarPreview();
+    }
+
+    const filaEl = document.querySelector(`#prfTablaPreview tbody tr[data-fila-idx="${idx}"]`);
+    if (filaEl) {
+        filaEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        const primerInput = filaEl.querySelector("input.prf-input-celda");
+        if (primerInput) primerInput.focus();
     }
 }
 
 function prfIrARellenoNoCero() {
-    if (prfFiltroEstado !== "todos" && prfFiltroEstado !== "no_cero") {
-        prfCambiarFiltroEstado("no_cero");
-    }
-    const filasNoCero = Array.from(document.querySelectorAll("#prfTablaPreview tbody tr.prf-fila-rellenada-no-cero"));
-    if (!filasNoCero.length) {
-        prfMostrarAviso("No hay intervalos rellenados con valor distinto de 0.");
+    const indicesNoCero = [];
+    prfFilas.forEach((f, i) => {
+        if (prfFilaTieneRellenoNoCero(f)) indicesNoCero.push(i);
+    });
+
+    if (indicesNoCero.length === 0) {
+        prfMostrarAviso("No hay filas rellenadas con valores distintos de 0.");
         return;
     }
-    const target = filasNoCero[_prfIndiceCicloNoCero % filasNoCero.length];
+
+    const idx = indicesNoCero[_prfIndiceCicloNoCero % indicesNoCero.length];
     _prfIndiceCicloNoCero++;
-    target.scrollIntoView({ behavior: "smooth", block: "center" });
-}
 
-function prfActualizarAuditoria() {
-    const panel = document.getElementById("prfPanelResumen");
-    const badge = document.getElementById("prfEstadoBadge");
-    const alertaFaltantes = document.getElementById("prfAlertaFaltantes");
-    const textoFaltantes = document.getElementById("prfTextoFaltantes");
-    const alertaNoCero = document.getElementById("prfAlertaNoCero");
-    const textoNoCero = document.getElementById("prfTextoNoCero");
-
-    if (panel) panel.hidden = prfModoActual !== "excel" || !prfArchivoCargado;
-    if (badge && prfArchivoCargado) {
-        badge.textContent = prfNombreArchivoOrigen;
-        badge.classList.add("pill-alert");
+    if (prfFiltroEstado !== "todos" && prfFiltroEstado !== "no_cero") {
+        prfFiltroEstado = "todos";
+        prfActualizarContadoresFiltro();
+        prfRenderizarPreview();
     }
 
-    const faltantes = prfContarFaltantes();
-    const cantNoCero = prfContarRellenosNoCero();
-    const salida = prfObtenerNombreArchivoLimpio();
-
-    document.getElementById("prfStatArchivo").textContent = `Archivo: ${salida}`;
-    document.getElementById("prfStatFilas").textContent = `Registros: ${prfFilas.length}`;
-    document.getElementById("prfStatIntervalo").textContent = `Intervalo: ${prfIntervaloActual} min (auto)`;
-    document.getElementById("prfStatFaltantes").textContent = `Faltantes: ${faltantes}`;
-
-    if (prfFilas.length > 0) {
-        const inicio = prfFilas[0].datetime;
-        const fin = prfFilas[prfFilas.length - 1].datetime;
-        document.getElementById("prfStatRango").textContent = `Rango: ${inicio} → ${fin}`;
-    }
-
-    if (alertaFaltantes && textoFaltantes) {
-        if (faltantes > 0) {
-            alertaFaltantes.hidden = false;
-            textoFaltantes.textContent = `Atención: faltan ${faltantes} ${faltantes === 1 ? "intervalo" : "intervalos"} en el archivo.`;
-        } else {
-            textoFaltantes.textContent = "";
-            alertaFaltantes.hidden = true;
-        }
-    }
-
-    if (alertaNoCero && textoNoCero) {
-        if (cantNoCero > 0) {
-            alertaNoCero.hidden = false;
-            textoNoCero.textContent = `RELLENASTE ${cantNoCero} INTERVALOS DIFERENTE A 0`;
-        } else {
-            textoNoCero.textContent = "";
-            alertaNoCero.hidden = true;
-        }
+    const filaEl = document.querySelector(`#prfTablaPreview tbody tr[data-fila-idx="${idx}"]`);
+    if (filaEl) {
+        filaEl.scrollIntoView({ behavior: "smooth", block: "center" });
     }
 }
 
 function prfRenderizarPreview() {
     const config = prfObtenerConfigActual();
-    const totalCols = 8 + config.canales.length;
     const tbody = document.querySelector("#prfTablaPreview tbody");
-    const badge = document.getElementById("prfContadorPreview");
+    const contador = document.getElementById("prfContadorPreview");
+    const totalCols = 7 + config.canales.length;
+
     if (!tbody) return;
 
-    prfActualizarContadoresFiltro();
-
-    if (!prfFilas.length) {
-        if (badge) badge.textContent = "0 filas";
+    if (!prfArchivoCargado || prfFilas.length === 0) {
+        if (contador) contador.textContent = "0 filas";
         tbody.innerHTML = `<tr><td colspan="${totalCols}" class="empty-msg">Carga un archivo Excel del nativo para ver la vista previa.</td></tr>`;
         return;
     }
 
-    const filasRender = [];
-    for (let i = 0; i < prfFilas.length; i++) {
-        const f = prfFilas[i];
-        if (!prfFilaCumpleFiltros(f)) continue;
+    const filasFiltradas = prfFilas
+        .map((fila, idxOriginal) => ({ fila, idxOriginal }))
+        .filter(({ fila }) => prfFilaCumpleFiltros(fila));
 
-        let claseTr = "";
-        if (f.faltante) {
-            claseTr = "prf-fila-faltante";
-        } else if (f.fueFaltante && f.rellenoDiferenteCero) {
-            claseTr = "prf-fila-rellenada-no-cero";
-        }
-
-        let estadoHtml = `<span class="badge badge-aldia">OK</span>`;
-        if (f.faltante) {
-            estadoHtml = `<span class="badge badge-critico">Faltante</span>`;
-        } else if (f.fueFaltante) {
-            estadoHtml = `<span class="badge badge-2dias">Rellenado</span>`;
-        }
-
-        let accionHtml = `<span class="prf-bloqueado-txt">Bloqueado</span>`;
-        if (f.fueFaltante && f.editandoManual) {
-            accionHtml = `<button class="btn btn-success btn-sm" type="button" onclick="prfGuardarEdicionManual(${i})">Guardar</button>`;
-        } else if (f.fueFaltante) {
-            accionHtml = `<button class="btn btn-outline btn-sm" type="button" onclick="prfAlternarEdicionManual(${i})">${f.faltante ? "Rellenar manual" : "Editar"}</button>`;
-        }
-
-        const editando = f.fueFaltante && f.editandoManual;
-        const canalesAlineados = config.canales.map((_, cIdx) => f.canales[cIdx] ?? "");
-        const celdasCanalesHtml = canalesAlineados.map((val, cIdx) => {
-            if (editando) {
-                return `<td><input id="prf-m-${i}-${cIdx}" class="prf-input-celda" type="text" value="${prfEscaparAttr(val || "0")}"></td>`;
-            }
-            return `<td>${prfEscaparHtml(val)}</td>`;
-        }).join("");
-
-        filasRender.push(`
-            <tr class="${claseTr}">
-                <td><strong>${i + 1}</strong></td>
-                <td>${prfEscaparHtml(prfNoinsActual)}</td>
-                <td>${prfEscaparHtml(f.datetime)}</td>
-                <td>${prfIntervaloActual}</td>
-                <td>0</td>
-                <td>1</td>
-                ${celdasCanalesHtml}
-                <td>${estadoHtml}</td>
-                <td>${accionHtml}</td>
-            </tr>
-        `);
-    }
-
-    if (badge) {
-        badge.textContent = filasRender.length === prfFilas.length
+    if (contador) {
+        contador.textContent = filasFiltradas.length === prfFilas.length
             ? `${prfFilas.length} filas`
-            : `${filasRender.length} de ${prfFilas.length} filas`;
+            : `${filasFiltradas.length} de ${prfFilas.length} filas`;
     }
 
-    if (!filasRender.length) {
-        tbody.innerHTML = `<tr><td colspan="${totalCols}" class="empty-msg">No hay filas que coincidan con el filtro actual.</td></tr>`;
+    if (filasFiltradas.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="${totalCols}" class="empty-msg">No hay filas que coincidan con el filtro seleccionado.</td></tr>`;
         return;
     }
 
-    tbody.innerHTML = filasRender.join("");
+    tbody.innerHTML = filasFiltradas.map(({ fila, idxOriginal }) => {
+        const estaRellenada = prfFilaEstaRellenada(fila);
+        const tieneNoCero = prfFilaTieneRellenoNoCero(fila);
+
+        let claseFila = "";
+        let estadoHtml = `<span class="prf-bloqueado-txt">OK</span>`;
+
+        if (fila.esFaltante && !estaRellenada) {
+            claseFila = "prf-fila-faltante";
+            estadoHtml = `<button type="button" class="btn btn-outline btn-sm" onclick="prfRellenarFilaConCero(${idxOriginal})">Rellenar 0</button>`;
+        } else if (fila.esFaltante && tieneNoCero) {
+            claseFila = "prf-fila-rellenada-no-cero";
+            estadoHtml = `<span class="pill pill-alert">Relleno ≠ 0</span>`;
+        } else if (fila.esFaltante && estaRellenada) {
+            estadoHtml = `<span class="pill">Rellenado</span>`;
+        }
+
+        const celdasCanales = config.canales.map((_, cIdx) => {
+            const val = fila.canales[cIdx] ?? (fila.esFaltante ? "" : "0");
+            if (fila.esFaltante) {
+                return `
+                    <td>
+                        <input
+                            type="text"
+                            inputmode="decimal"
+                            class="prf-input-celda"
+                            value="${prfEscaparHtml(val)}"
+                            placeholder="0"
+                            onchange="prfActualizarValorCanalFaltante(${idxOriginal}, ${cIdx}, this.value)"
+                        >
+                    </td>
+                `;
+            }
+            return `<td>${prfEscaparHtml(val === "" ? "0" : val)}</td>`;
+        }).join("");
+
+        return `
+            <tr class="${claseFila}" data-fila-idx="${idxOriginal}">
+                <td><strong>${idxOriginal + 1}</strong></td>
+                <td>${estadoHtml}</td>
+                <td>${prfEscaparHtml(fila.noins || prfNoinsActual)}</td>
+                <td>${prfEscaparHtml(fila.fechaTexto)}</td>
+                <td>${prfEscaparHtml(fila.nointervals)}</td>
+                <td>${prfEscaparHtml(fila.flag)}</td>
+                <td>${prfEscaparHtml(fila.numLog)}</td>
+                ${celdasCanales}
+            </tr>
+        `;
+    }).join("");
 }
 
-function prfActualizarVista() {
-    prfActualizarAuditoria();
-    prfRenderizarPreview();
-}
-
-function prfConstruirTextoCsv() {
+function prfConstruirContenidoCsv() {
     const config = prfObtenerConfigActual();
-    const encabezado = `NOINS;DATETIME;NOINTERVALS;FLAG;NUM_LOG;${config.canales.join(";")}`;
-    const lineas = prfFilas.map(f => {
-        const valsCanales = config.canales.map((_, cIdx) => {
-            const raw = f.canales[cIdx];
-            return f.faltante ? "" : prfNormalizarValorCanal(raw);
+    const encabezado = ["NOINS", "DATETIME", "NOINTERVALS", "FLAG", "NUM_LOG", ...config.canales].join(";");
+
+    const lineas = prfFilas.map(fila => {
+        const noinsVal = fila.noins || prfNoinsActual || "";
+        const canalesCsv = config.canales.map((_, cIdx) => {
+            const rawVal = fila.canales[cIdx];
+            const limpio = String(rawVal ?? "").trim();
+            if (limpio === "") return "0";
+            return prfLimpiarValorNumerico(limpio);
         });
+
         return [
-            prfNoinsActual,
-            f.datetime,
-            String(prfIntervaloActual),
-            "0",
-            "1",
-            ...valsCanales
+            noinsVal,
+            fila.fechaTexto,
+            fila.nointervals || String(prfIntervaloActual),
+            fila.flag || "0",
+            fila.numLog || "1",
+            ...canalesCsv
         ].join(";");
     });
 
-    return [encabezado, ...lineas].join("\r\n") + "\r\n";
+    return `${encabezado}\r\n${lineas.join("\r\n")}\r\n`;
+}
+
+function prfEjecutarDescargaCsv() {
+    const contenido = prfConstruirContenidoCsv();
+    const nombreArchivo = prfObtenerNombreArchivoFinal();
+    prfNombreSalidaActual = nombreArchivo;
+
+    const blob = new Blob([contenido], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = nombreArchivo;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    prfMostrarAviso(`Archivo ${nombreArchivo} descargado (${prfFilas.length} filas).`);
 }
 
 function prfSolicitarDescargaCsv() {
-    if (!prfFilas.length) {
-        prfMostrarAviso("Primero carga un archivo Excel.");
+    if (!prfArchivoCargado || prfFilas.length === 0) {
+        prfMostrarAviso("Primero carga un archivo Excel para generar el CSV.");
         return;
     }
 
-    const faltantes = prfContarFaltantes();
-    if (faltantes > 0) {
+    const stats = prfContarEstadisticas();
+
+    if (stats.faltantesPendientes > 0) {
         prfAbrirModal({
             badge: "Intervalos faltantes",
-            titulo: "Seguro que Quiere Descargar el Archivo con Intervalos Faltantes",
-            mensaje: `El archivo tiene ${faltantes} ${faltantes === 1 ? "intervalo faltante" : "intervalos faltantes"} sin rellenar.`,
-            onAceptar: () => prfEjecutarDescargaCsv()
+            titulo: "Hay intervalos faltantes sin rellenar",
+            mensaje: `Aún hay ${stats.faltantesPendientes} intervalos faltantes sin rellenar (se exportarán con 0 si continúas). ¿Deseas descargar el CSV de todas formas?`,
+            onAceptar: () => {
+                if (prfContarEstadisticas().rellenoNoCero > 0) {
+                    prfPedirConfirmacionRellenoNoCero(() => prfEjecutarDescargaCsv());
+                } else {
+                    prfEjecutarDescargaCsv();
+                }
+            }
         });
+        return;
+    }
+
+    if (stats.rellenoNoCero > 0) {
+        prfPedirConfirmacionRellenoNoCero(() => prfEjecutarDescargaCsv());
         return;
     }
 
     prfEjecutarDescargaCsv();
 }
 
-function prfEjecutarDescargaCsv() {
-    const nombreFinal = prfObtenerNombreArchivoLimpio();
-    const contenido = prfConstruirTextoCsv();
-    const blob = new Blob([contenido], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = nombreFinal;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-
-    prfMostrarAviso(`Descargado ${nombreFinal} (${prfFilas.length} filas).`);
-}
-
-function prfLimpiarTodo() {
-    if (!prfArchivoCargado && prfFilas.length === 0 && !prfNoinsActual && !prfNombreSalidaActual) {
-        prfMostrarAviso("No hay datos cargados para limpiar.");
-        return;
-    }
-
+function prfPedirConfirmacionRellenoNoCero(onContinuar) {
+    const stats = prfContarEstadisticas();
     prfAbrirModal({
-        badge: "Limpiar todo",
-        titulo: "Confirmar limpieza",
-        mensaje: "¿Seguro que quieres limpiar todos los datos cargados y reiniciar el generador PRF?",
-        onAceptar: () => prfEjecutarLimpiarTodo()
+        badge: "Valores distintos de 0",
+        titulo: "Intervalos rellenados con valores ≠ 0",
+        mensaje: `Hay ${stats.rellenoNoCero} ${stats.rellenoNoCero === 1 ? "intervalo faltante rellenado" : "intervalos faltantes rellenados"} con un valor distinto de 0. ¿Estás seguro de exportar el CSV así?`,
+        onAceptar: onContinuar
     });
 }
 
-function prfEjecutarLimpiarTodo() {
+function prfLimpiarEstadoSinConfirmar() {
     prfFilas = [];
     prfNoinsActual = "";
     prfNombreSalidaActual = "";
     prfNombreArchivoPersonalizado = false;
     prfNombreArchivoOrigen = "";
-    prfIntervaloActual = 15;
     prfArchivoCargado = false;
+    prfFiltroEstado = "todos";
+    prfFiltroFechaTexto = "";
     _prfIndiceCicloNoCero = 0;
 
-    prfResetearFiltrosTabla();
+    const inpFile = document.getElementById("prfInputArchivo");
+    if (inpFile) inpFile.value = "";
+    const inpNoins = document.getElementById("prfInputNoins");
+    if (inpNoins) inpNoins.value = "";
+    const inpNombre = document.getElementById("prfInputNombreArchivo");
+    if (inpNombre) inpNombre.value = "";
+    const inpFecha = document.getElementById("prfInputFechaFiltro");
+    if (inpFecha) inpFecha.value = "";
+
+    prfActualizarResumen();
+    prfActualizarContadoresFiltro();
     prfConfigurarLimitesCalendario();
+    prfRenderizarPreview();
+}
 
-    const inputNoins = document.getElementById("prfInputNoins");
-    if (inputNoins) inputNoins.value = "";
-
-    const inputNombre = document.getElementById("prfInputNombreArchivo");
-    if (inputNombre) inputNombre.value = "";
-
-    const inputArchivo = document.getElementById("prfInputArchivo");
-    if (inputArchivo) inputArchivo.value = "";
-
-    const panel = document.getElementById("prfPanelResumen");
-    if (panel) panel.hidden = true;
-
-    const alertaNoCero = document.getElementById("prfAlertaNoCero");
-    if (alertaNoCero) alertaNoCero.hidden = true;
-
-    const badge = document.getElementById("prfEstadoBadge");
-    if (badge) {
-        badge.textContent = "Sin archivo cargado";
-        badge.classList.remove("pill-alert");
+function prfLimpiarTodo() {
+    if (!prfArchivoCargado && prfFilas.length === 0) {
+        prfLimpiarEstadoSinConfirmar();
+        prfMostrarAviso("Todo limpio.");
+        return;
     }
 
-    prfRenderizarCabeceraTabla();
-    prfActualizarContadoresFiltro();
-    prfRenderizarPreview();
-    prfMostrarAviso("Todo limpio.");
+    prfAbrirModal({
+        badge: "Limpiar todo",
+        titulo: "Limpiar datos cargados",
+        mensaje: "¿Deseas limpiar el archivo cargado, la vista previa y los cambios realizados?",
+        onAceptar: () => {
+            prfLimpiarEstadoSinConfirmar();
+            prfMostrarAviso("Todo limpio.");
+        }
+    });
 }
 
 function prfEscaparHtml(str) {
@@ -1195,8 +1517,4 @@ function prfEscaparHtml(str) {
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
-}
-
-function prfEscaparAttr(str) {
-    return String(str ?? "").replace(/"/g, "&quot;");
 }
