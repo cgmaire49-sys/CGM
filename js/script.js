@@ -844,12 +844,13 @@ function nrpConstruirObjetoReporte(fila, anomalia) {
         localidad: fila.city || "",
         direccion: nrpBuscarDireccionPorFrt(codigo, nombre),
         principalRespaldo: nrpNormalizarPrincipalRespaldo(fila.principalRespaldo),
-        lastRead: fila.fechaCorregida || fila.fechaOriginal || "",
+        lastRead: fila.fechaOriginal || fila.fechaCorregida || "",
         ip: fila.ip || "",
         phone: fila.phone || "",
         anomalia: nrpNormalizarAnomalia(anomalia)
     };
 }
+
 
 function nrpEnviarAReporte(idxOriginal) {
     const fila = nrpUltimasFilasCalculadas.find(f => f._idxOriginal === idxOriginal);
